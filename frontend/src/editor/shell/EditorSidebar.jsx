@@ -367,10 +367,14 @@ export function EditorSidebar() {
                   if (funnelPageType === 'HOME') {
                     list = HOME_STARTER_TEMPLATES;
                   } else if (funnelPageType === 'OTP') {
+                    const twoStep = OTP_STARTER_TEMPLATES.filter(
+                      (t) => !t.id.endsWith('-number') && !t.id.endsWith('-verify')
+                    );
+                    const seen = new Set(twoStep.map((t) => t.id));
                     if (step === 'number') {
-                      list = OTP_NUMBER_STARTER_TEMPLATES;
+                      list = [...twoStep, ...OTP_NUMBER_STARTER_TEMPLATES.filter((t) => !seen.has(t.id))];
                     } else if (step === 'otp' || step === 'pin') {
-                      list = OTP_VERIFY_STARTER_TEMPLATES;
+                      list = [...twoStep, ...OTP_VERIFY_STARTER_TEMPLATES.filter((t) => !seen.has(t.id))];
                     } else {
                       list = OTP_STARTER_TEMPLATES;
                     }

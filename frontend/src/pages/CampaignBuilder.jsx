@@ -84,11 +84,18 @@ export default function CampaignBuilder() {
         )
       }
 
-      const saved = await saveCampaignPage(editor, id, pageType, meta?.customWidth, meta?.customHeight)
+      const saved = await saveCampaignPage(
+        editor,
+        id,
+        pageType,
+        meta?.customWidth,
+        meta?.customHeight,
+        { step, existingPage: campaignPage },
+      )
       await afterPageSaved(id, pageType, saved)
       return { id, pageType }
     },
-    [id, pageType, afterPageSaved, campaign?.verificationMode, step],
+    [id, pageType, afterPageSaved, campaign?.verificationMode, step, campaignPage],
   )
 
   const handleEditorSave = useCallback(() => {

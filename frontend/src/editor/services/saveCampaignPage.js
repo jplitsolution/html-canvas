@@ -8,6 +8,7 @@ import {
   parseDeviceLayouts,
   snapshotLayout,
 } from './deviceLayouts'
+import { mergeOtpStepsIfNeeded } from './otpStepMerge'
 
 function healAllHotspots(editor) {
   const wrapper = editor?.getWrapper?.()
@@ -62,6 +63,7 @@ export async function saveCampaignPage(
   pageType,
   customWidth,
   customHeight,
+  { step, existingPage } = {},
 ) {
   // Persist hotspot geometry as % so live preview matches the canvas
   healAllHotspots(editor)
@@ -70,8 +72,31 @@ export async function saveCampaignPage(
 
   const deviceName = String(editor.Devices?.getSelected?.()?.get?.('name') || 'Desktop')
   const currentKey = layoutKeyForDevice(deviceName)
-  const currentSnapshot = snapshotLayout(editor, deviceName, customWidth, customHeight)
+  let currentSnapshot = snapshotLayout(editor, deviceName, customWidth, customHeight)
   const layouts = editor.__tcLayouts || parseDeviceLayouts({}, currentSnapshot.html, currentSnapshot.css)
+
+  if (String(pageType || '').toUpperCase() === 'OTP' && step && existingPage?.html) {
+    const existingLayouts = parseDeviceLayouts(
+      existingPage.projectData,
+      existingPage.html,
+      existingPage.css,
+    )
+    const previousLayout = existingLayouts[currentKey] || existingLayouts.desktop || existingLayouts.mobile
+    const merged = mergeOtpStepsIfNeeded({
+      step,
+      currentHtml: currentSnapshot.html,
+      currentCss: currentSnapshot.css,
+      previousHtml: previousLayout?.html || existingPage.html,
+      previousCss: previousLayout?.css || existingPage.css || '',
+    })
+    if (merged.merged) {
+      currentSnapshot = {
+        ...currentSnapshot,
+        html: merged.html,
+        css: merged.css,
+      }
+    }
+  }
   
   layouts[currentKey] = currentSnapshot
   if (currentKey === 'mobile' || deviceName === 'Mobile') {

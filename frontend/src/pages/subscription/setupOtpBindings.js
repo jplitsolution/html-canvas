@@ -39,7 +39,11 @@ export function capturePhoneFromShadow(shadow, phoneInput) {
 }
 
 function setupOtpBindings(shadow, { transitionFlow, cachePage, loadPage, country, operator, campid, trackingCampid, visitIdRef, phoneRef, packRef, setPhone, setTransitioning, setError, pageCacheRef, transitionLockRef }) {
-  const sendBtn = shadow.querySelector('[data-action="send-otp"], [data-otp-action="send"]')
+  const sendBtns = Array.from(
+    shadow.querySelectorAll('[data-action="send-otp"], [data-otp-action="send"]'),
+  )
+  const sendBtn = sendBtns[0] || null
+  const extraSendBtns = sendBtns.slice(1)
   const verifyBtn = shadow.querySelector('[data-action="verify-otp"], [data-otp-action="verify"]')
   const phoneInput = shadow.querySelector('[data-otp-field="phone"], [data-field="phone"], input[type="tel"]')
   const otpInput = shadow.querySelector('[data-otp-field="otp"], [data-field="otp"]')
@@ -371,6 +375,12 @@ function setupOtpBindings(shadow, { transitionFlow, cachePage, loadPage, country
       sendBtn.textContent = text
       sendBtn.disabled = disabled
     }
+    extraSendBtns.forEach((btn) => {
+      btn.textContent = text
+      btn.disabled = disabled
+      btn.style.opacity = disabled ? '0.6' : '1'
+      btn.style.cursor = disabled ? 'not-allowed' : 'pointer'
+    })
     if (inlineResendBtn) {
       inlineResendBtn.textContent = text
       inlineResendBtn.disabled = disabled
@@ -524,6 +534,11 @@ function setupOtpBindings(shadow, { transitionFlow, cachePage, loadPage, country
           sendBtn.style.opacity = '0.5'
           sendBtn.textContent = 'Limit Exceeded'
         }
+        extraSendBtns.forEach((btn) => {
+          btn.disabled = true
+          btn.style.opacity = '0.5'
+          btn.textContent = 'Limit Exceeded'
+        })
         if (inlineResendBtn) {
           inlineResendBtn.disabled = true
           inlineResendBtn.textContent = 'Limit Exceeded'
@@ -727,14 +742,14 @@ function setupOtpBindings(shadow, { transitionFlow, cachePage, loadPage, country
     shadow.appendChild(styleEl)
   }
 
-  if (sendBtn) sendBtn.addEventListener('click', handleSendClick)
+  sendBtns.forEach((btn) => btn.addEventListener('click', handleSendClick))
   if (verifyBtn) verifyBtn.addEventListener('click', handleVerifyClick)
   if (otpInput) otpInput.addEventListener('input', handleOtpInput)
   if (phoneInput) phoneInput.addEventListener('input', handlePhoneInput)
 
   return () => {
     if (timer) clearInterval(timer)
-    if (sendBtn) sendBtn.removeEventListener('click', handleSendClick)
+    sendBtns.forEach((btn) => btn.removeEventListener('click', handleSendClick))
     if (verifyBtn) verifyBtn.removeEventListener('click', handleVerifyClick)
     if (otpInput) otpInput.removeEventListener('input', handleOtpInput)
     if (phoneInput) phoneInput.removeEventListener('input', handlePhoneInput)

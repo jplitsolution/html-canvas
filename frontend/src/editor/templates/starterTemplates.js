@@ -795,7 +795,7 @@ body { font-family: Inter, system-ui, -apple-system, sans-serif; background: #ee
 .ms-flag { font-size: 18px; }
 .ms-cc { font-weight: 800; color: #0f172a; }
 .ms-phone input { flex: 1; border: none; outline: none; font-size: 18px; font-weight: 700; letter-spacing: 0.08em; background: transparent; width: 100%; }
-.ms-otp { width: 100%; height: 64px; border: 1.5px solid #fed7aa; border-radius: 14px; text-align: center; font-size: 28px; font-weight: 800; letter-spacing: 0.4em; color: #0f172a; }
+.ms-otp { width: 100%; height: 64px; border: 1.5px solid #fed7aa; background: #fff; outline: none; padding: 0 12px; border-radius: 14px; text-align: center; font-size: 28px; font-weight: 800; letter-spacing: 0.4em; color: #0f172a; }
 .ms-link { display: block; width: 100%; margin-top: 8px; background: none; border: none; color: #64748b; font-size: 13px; font-weight: 700; cursor: pointer; text-align: center; }
 .ms-error { min-height: 16px; color: #dc2626; font-size: 12px; font-weight: 700; text-align: center; margin-top: 8px; }
 .ms-status { min-height: 16px; color: #16a34a; font-size: 12px; font-weight: 700; text-align: center; margin-top: 4px; }
@@ -838,7 +838,7 @@ const moovHomeHtml = `
 const moovNumberHtml = `
 <div class="ms-page">
   <div class="ms-top">
-    <button type="button" data-action="HOME" class="ms-back">← Retour</button>
+    <button type="button" href="HOME" class="ms-back">← Retour</button>
     <div class="ms-pill">Moov Santé+</div>
   </div>
   <div class="ms-progress"><div style="width:50%"></div></div>
@@ -850,7 +850,7 @@ const moovNumberHtml = `
     <div class="ms-phone">
       <span class="ms-flag">🇧🇫</span>
       <span class="ms-cc" data-country-code="+226">+226</span>
-      <input data-otp-field="phone" data-country-code="+226" inputmode="numeric" maxlength="8" data-min-length="8" data-max-length="8" placeholder="70 45 89 12" />
+      <input type="tel" data-otp-field="phone" data-country-code="+226" data-input-restriction="numbers" inputmode="numeric" minlength="8" maxlength="8" data-min-length="8" data-max-length="8" placeholder="70 45 89 12" />
     </div>
     <div data-otp-slot="error" class="ms-error"></div>
     <div data-otp-slot="status" class="ms-status"></div>
@@ -863,7 +863,7 @@ const moovNumberHtml = `
 const moovVerifyHtml = `
 <div class="ms-page">
   <div class="ms-top">
-    <button type="button" data-action="HOME" class="ms-back">← Retour</button>
+    <button type="button" href="HOME" class="ms-back">← Retour</button>
     <div class="ms-pill">Moov Santé+</div>
   </div>
   <div class="ms-progress"><div style="width:100%"></div></div>
@@ -872,7 +872,7 @@ const moovVerifyHtml = `
     <div class="ms-plan"><span>Moov Santé+ · Quotidien</span><span>53 FCFA / jour</span></div>
     <h1 class="ms-title">Entrez le code reçu par SMS</h1>
     <p class="ms-sub">Code à 4 chiffres envoyé sur votre numéro Moov.</p>
-    <input class="ms-otp" data-otp-field="otp" inputmode="numeric" maxlength="4" data-min-length="4" data-max-length="4" placeholder="••••" />
+    <input type="text" class="ms-otp" data-otp-field="otp" data-input-restriction="numbers" inputmode="numeric" minlength="4" maxlength="4" data-min-length="4" data-max-length="4" placeholder="••••" autocomplete="one-time-code" />
     <button type="button" data-otp-action="send" class="ms-link">Renvoyer le code</button>
     <div data-otp-slot="error" class="ms-error"></div>
     <div data-otp-slot="status" class="ms-status"></div>
@@ -913,7 +913,7 @@ const moovThankyouHtml = `
     <p class="ms-sub">Bienvenue sur Moov Santé+. Votre abonnement quotidien est actif et vous recevrez chaque jour vos conseils santé, yoga et bien-être par SMS.</p>
     <div class="ms-tip"><strong>CONSEIL BIEN-ÊTRE &amp; YOGA DU JOUR</strong><br />Buvez un grand verre d'eau au réveil puis réalisez 3 respirations profondes.</div>
     <a class="ms-btn" href="#">Accéder au portail Bien-être</a>
-    <button type="button" data-action="HOME" class="ms-link">Retour à l'accueil</button>
+    <button type="button" href="HOME" class="ms-link">Retour à l'accueil</button>
   </div>
 </div>
 `
@@ -1023,6 +1023,24 @@ export const OTP_STARTER_TEMPLATES = [
     previewImage: '',
     css: moovSanteCss,
     html: moovOtpHtml,
+  },
+  {
+    id: 'otp-moov-sante-number',
+    name: 'Moov Santé+ (Numéro only)',
+    description: 'Moov Burkina Faso Step 1: Mobile number entry screen.',
+    thumb: 'contact',
+    previewImage: '',
+    css: moovSanteCss,
+    html: moovNumberHtml,
+  },
+  {
+    id: 'otp-moov-sante-verify',
+    name: 'Moov Santé+ (Code SMS only)',
+    description: 'Moov Burkina Faso Step 2: 4-digit SMS PIN verification screen.',
+    thumb: 'contact',
+    previewImage: '',
+    css: moovSanteCss,
+    html: moovVerifyHtml,
   },
   {
     id: 'otp-royal',
@@ -1386,6 +1404,15 @@ export const CONFIRM_STARTER_TEMPLATES = [
     previewImage: '',
     css: confirmTemplate3Css,
     html: confirmTemplate3Html,
+  },
+  {
+    id: 'confirm-moov-sante-number',
+    name: 'Moov Santé+ (Numéro Step 1)',
+    description: 'Moov Burkina Faso Step 1: Mobile number entry screen before OTP verify.',
+    thumb: 'contact',
+    previewImage: '',
+    css: moovSanteCss,
+    html: moovNumberHtml,
   },
 ]
 

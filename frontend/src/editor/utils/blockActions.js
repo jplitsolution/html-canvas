@@ -2,6 +2,7 @@ import { encodeNonAscii } from './styleUtils'
 import { applyTextSizeAlignment, healFlowButtonsInEditor } from './textSizeAlign'
 import { ensureAllTextEditable } from './textContent'
 import { setDcbEditorPreview } from '../../services/flow/dcbStageUi'
+import { mergeOtpStepsIfNeeded } from '../services/otpStepMerge'
 
 export function insertBlock(editor, blockId) {
   const block = editor.BlockManager.get(blockId)
@@ -25,8 +26,17 @@ export function insertBlock(editor, blockId) {
 }
 
 export function applyStarterHtml(editor, html, css = '', { step } = {}) {
-  const safeHtml = encodeNonAscii(html)
-  editor.setStyle(css)
+  const merged = step
+    ? mergeOtpStepsIfNeeded({
+        step,
+        currentHtml: html,
+        currentCss: css,
+        previousHtml: editor?.getHtml?.() || '',
+        previousCss: editor?.getCss?.() || '',
+      })
+    : { html, css, merged: false }
+  const safeHtml = encodeNonAscii(merged.html)
+  editor.setStyle(merged.css)
   editor.setComponents(safeHtml)
   editor.UndoManager.clear()
   if (step) {
