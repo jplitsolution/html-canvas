@@ -674,7 +674,7 @@ function setupOtpBindings(shadow, { transitionFlow, cachePage, loadPage, country
         }
       } catch (err) {
         setSlotText(errorSlot, err.message || 'Funnel transition failed', true)
-        if (statusSlot) statusSlot.textContent = originalStatusText
+        setSlotText(statusSlot, originalStatusText)
         if (verifyBtn) {
           verifyBtn.disabled = false
           verifyBtn.style.opacity = '1'
@@ -686,7 +686,7 @@ function setupOtpBindings(shadow, { transitionFlow, cachePage, loadPage, country
       }
     } catch (err) {
       trackEvent('otp_failed')
-      if (statusSlot) statusSlot.textContent = originalStatusText
+      setSlotText(statusSlot, originalStatusText)
       setSlotText(errorSlot, err.message, true)
       if (verifyBtn) {
         verifyBtn.disabled = false
