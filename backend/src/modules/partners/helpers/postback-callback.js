@@ -12,6 +12,8 @@ import {
   describeVendorFireDecision,
   parseOperatorStatus,
 } from './operator-callback-status.js';
+import { resolveApprovalHold as defaultResolveApprovalHold } from '../../otp/helpers/approval-control.js';
+import { parsePayoutPercent } from '../../otp/helpers/payout.js';
 
 const maskPhone = (phone) => {
   if (!phone) return undefined;
@@ -58,6 +60,7 @@ export const createPostbackCallback = (deps) => {
     logEvent = (visitId, type, payload) =>
       callAnalytics('logEvent', visitId, type, payload),
     setVisitPhone = (id, phone) => callAnalytics('setVisitPhone', id, phone),
+    resolveApprovalHold = defaultResolveApprovalHold,
   } = deps;
 
   /**
@@ -216,18 +219,27 @@ export const createPostbackCallback = (deps) => {
       return reject('msisdn or click_id required');
     }
 
-    const resolveAllowedStatuses = async (campaignId, vendorId) => {
+    const findTracking = async (campaignId, vendorId) => {
       try {
         if (campaignId && vendorId && deps.getTrackingRepo) {
           const repo = deps.getTrackingRepo();
           if (repo?.findOne) {
-            const tracking = await repo.findOne({
+            return await repo.findOne({
               where: { campaignId: parseInt(campaignId, 10), vendorId: parseInt(vendorId, 10) },
             });
-            if (tracking?.allowedCallbackStatuses?.trim()) {
-              return tracking.allowedCallbackStatuses.trim();
-            }
           }
+        }
+      } catch {
+        // Safe fallback if repos not mocked/initialized in unit tests
+      }
+      return null;
+    };
+
+    const resolveAllowedStatuses = async (campaignId, vendorId) => {
+      try {
+        const tracking = await findTracking(campaignId, vendorId);
+        if (tracking?.allowedCallbackStatuses?.trim()) {
+          return tracking.allowedCallbackStatuses.trim();
         }
         if (vendorId && deps.getVendorRepo) {
           const repo = deps.getVendorRepo();
@@ -253,14 +265,80 @@ export const createPostbackCallback = (deps) => {
       return null;
     };
 
+    const evaluatePayoutHold = async ({ campaignId, vendorId, decisionKey }) => {
+      if (!campaignId || !vendorId) {
+        return { held: false, payoutPercent: 100 };
+      }
+      const tracking = await findTracking(campaignId, vendorId);
+      const payoutPercent = parsePayoutPercent(tracking?.payoutPercent);
+      if (payoutPercent >= 100) {
+        return { held: false, payoutPercent: 100 };
+      }
+      return resolveApprovalHold({
+        campaignId,
+        vendorId,
+        payoutPercent,
+        decisionKey,
+      });
+    };
+
+    const buildPayoutHoldInfo = (payoutPercent) =>
+      `Vendor postback held by payout percent (${payoutPercent}% — vendor cut ${100 - payoutPercent}%).`;
+
+    const applyPayoutHold = async (row, payoutHold) => {
+      const holdInfo = buildPayoutHoldInfo(payoutHold.payoutPercent);
+      if (row && row.status !== ConversionPostbackStatus.SENT) {
+        row.status = ConversionPostbackStatus.SKIPPED;
+        row.errorMessage = `Payout hold — vendor cut ${100 - payoutHold.payoutPercent}%`;
+        await getPostbackRepo().save(row);
+      }
+      if (logApiCall) {
+        await logApiCall({
+          visitId: row?.visitId || null,
+          campaignId: row?.campaignId || null,
+          msisdn: row?.msisdn || null,
+          rcid: row?.rcid || null,
+          clickId: row?.clickId || null,
+          callType: ApiCallType.VENDOR_POSTBACK,
+          requestUrl: row?.postbackUrl || '',
+          requestBody: serializeBody({
+            skipped: true,
+            reason: 'payout_hold',
+            payoutPercent: payoutHold.payoutPercent,
+            postbackId: row?.id || null,
+            vendorId: row?.vendorId || null,
+          }),
+          responseStatus: null,
+          success: false,
+          errorMessage: `payout hold (${payoutHold.payoutPercent}%)`,
+          statusLabel: 'SKIPPED',
+        });
+      }
+      return {
+        success: true,
+        id: row?.id,
+        vendorFired: false,
+        held: true,
+        payoutPercent: payoutHold.payoutPercent,
+        operatorStatus: status,
+        status: row?.status || ConversionPostbackStatus.SKIPPED,
+        reason: holdInfo,
+      };
+    };
+
     const firePending = async (pending, extra = {}) => {
       const allowedStatuses = await resolveAllowedStatuses(pending.campaignId, pending.vendorId);
       const decision = describeVendorFireDecision(status, allowedStatuses);
       const fireVendor = decision.shouldFire;
       pending.operatorStatus = status;
+      const alreadySent = pending.status === ConversionPostbackStatus.SENT;
+      const alreadyPayoutHeld =
+        pending.status === ConversionPostbackStatus.SKIPPED &&
+        /payout hold/i.test(String(pending.errorMessage || ''));
       if (
         fireVendor &&
-        pending.status !== ConversionPostbackStatus.SENT &&
+        !alreadySent &&
+        !alreadyPayoutHeld &&
         pending.status !== ConversionPostbackStatus.RECEIVED
       ) {
         pending.status = ConversionPostbackStatus.RECEIVED;
@@ -300,6 +378,65 @@ export const createPostbackCallback = (deps) => {
           reason: decision.info,
         };
       }
+      if (alreadyPayoutHeld) {
+        const holdInfo = pending.errorMessage || 'Vendor postback already held by payout percent.';
+        await logInbound(
+          pending.visitId,
+          pending.campaignId,
+          pending.clickId,
+          pending.rcid,
+          pending.msisdn,
+          {
+            ...extra,
+            ...fireMeta,
+            vendorFired: false,
+            action: 'payout_hold',
+            info: holdInfo,
+            reason: holdInfo,
+          },
+        );
+        return {
+          success: true,
+          id: pending.id,
+          vendorFired: false,
+          held: true,
+          operatorStatus: status,
+          status: pending.status,
+          reason: holdInfo,
+        };
+      }
+      if (!alreadySent) {
+        const decisionKey =
+          pending.clickId ||
+          (pending.visitId ? String(pending.visitId) : '') ||
+          (pending.msisdn ? String(pending.msisdn) : '') ||
+          (pending.id ? String(pending.id) : '');
+        const payoutHold = await evaluatePayoutHold({
+          campaignId: pending.campaignId,
+          vendorId: pending.vendorId,
+          decisionKey,
+        });
+        if (payoutHold.held) {
+          const holdInfo = buildPayoutHoldInfo(payoutHold.payoutPercent);
+          await logInbound(
+            pending.visitId,
+            pending.campaignId,
+            pending.clickId,
+            pending.rcid,
+            pending.msisdn,
+            {
+              ...extra,
+              ...fireMeta,
+              vendorFired: false,
+              action: 'payout_hold',
+              payoutPercent: payoutHold.payoutPercent,
+              info: holdInfo,
+              reason: holdInfo,
+            },
+          );
+          return applyPayoutHold(pending, payoutHold);
+        }
+      }
       await logInbound(
         pending.visitId,
         pending.campaignId,
@@ -326,6 +463,22 @@ export const createPostbackCallback = (deps) => {
         await setVisitPhone(visit.id, digits).catch(() => {});
       }
 
+      const payoutHold = fireVendor
+        ? await evaluatePayoutHold({
+            campaignId: visit.campaignId,
+            vendorId: visit.vendorId,
+            decisionKey:
+              visit.clickId ||
+              clickId ||
+              (visit.id ? String(visit.id) : '') ||
+              digits ||
+              visitPhone,
+          })
+        : { held: false, payoutPercent: 100 };
+
+      const willFireVendor = fireVendor && !payoutHold.held;
+      const holdInfo = payoutHold.held ? buildPayoutHoldInfo(payoutHold.payoutPercent) : null;
+
       await logInbound(
         visit.id,
         visit.campaignId,
@@ -335,13 +488,15 @@ export const createPostbackCallback = (deps) => {
         {
           ...extra,
           matchPath: extra.reason || null,
-          vendorFired: fireVendor,
+          vendorFired: willFireVendor,
           operatorStatus: status,
           receivedStatus: decision.received,
           allowedStatuses: decision.allowedLabel,
-          info: decision.info,
+          info: payoutHold.held ? holdInfo : decision.info,
           vendorId: visit.vendorId,
-          reason: fireVendor ? extra.reason : decision.info,
+          payoutPercent: payoutHold.held ? payoutHold.payoutPercent : undefined,
+          action: payoutHold.held ? 'payout_hold' : extra.action,
+          reason: willFireVendor ? extra.reason : payoutHold.held ? holdInfo : decision.info,
         },
       );
 
@@ -356,7 +511,7 @@ export const createPostbackCallback = (deps) => {
         campid: visit.campid || '',
         trackingCampid: visit.trackingCampid || '',
         keepIfSent: true,
-        asReceived: fireVendor,
+        asReceived: willFireVendor,
         operatorStatus: status,
       });
       if (registered.skipped && !registered.id) {
@@ -375,6 +530,10 @@ export const createPostbackCallback = (deps) => {
           status: registered.status,
           reason: decision.info,
         };
+      }
+      if (payoutHold.held) {
+        const row = await getPostbackRepo().findOne({ where: { id } });
+        return applyPayoutHold(row || { id, visitId: visit.id, campaignId: visit.campaignId, vendorId: visit.vendorId, msisdn: digits || null, clickId: visit.clickId || clickId || null, rcid: visit.rcid }, payoutHold);
       }
       const fired = await firePostback(id);
       return { ...fired, vendorFired: true, operatorStatus: status };
