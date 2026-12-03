@@ -146,6 +146,8 @@ export const createSearchService = () => {
       const keywordFields = [
         'clickId',
         'rcid',
+        'campid',
+        'trackingCampid',
         'vidRaw',
         'affRaw',
         'phoneMasked',
@@ -321,16 +323,29 @@ export const createSearchService = () => {
     }
     if (params.from || params.to) {
       const { from, to } = resolveRangeBounds(params);
-      if (from) queryBuilder.andWhere('visit.createdAt >= :from', { from });
-      if (to) queryBuilder.andWhere('visit.createdAt <= :to', { to });
+      if (from) queryBuilder.andWhere('visit.updatedAt >= :from', { from });
+      if (to) queryBuilder.andWhere('visit.updatedAt <= :to', { to });
     }
     if (params.eventType) {
+      const evConds = ['ve.visit_id = visit.id', 've.event_type = :eventType'];
+      const evParams = { eventType: params.eventType };
+      if (params.from || params.to) {
+        const { from, to } = resolveRangeBounds(params);
+        if (from) {
+          evConds.push('ve.created_at >= :evFrom');
+          evParams.evFrom = from;
+        }
+        if (to) {
+          evConds.push('ve.created_at <= :evTo');
+          evParams.evTo = to;
+        }
+      }
       queryBuilder.andWhere(
         `EXISTS (
           SELECT 1 FROM visit_events ve
-          WHERE ve.visit_id = visit.id AND ve.event_type = :eventType
+          WHERE ${evConds.join(' AND ')}
         )`,
-        { eventType: params.eventType },
+        evParams,
       );
     }
     if (params.status) {
@@ -698,6 +713,12 @@ export const createSearchService = () => {
       .limit(20)
       .getRawMany();
 
+    const byCampaignRaw = await buildBaseQuery('visit.campaignId')
+      .groupBy('visit.campaignId')
+      .orderBy('count', 'DESC')
+      .limit(100)
+      .getRawMany();
+
     const dateSelect = buildEventDateSelect(interval, timeZone);
 
     const timeSeriesRaw = await buildBaseQuery(dateSelect)
@@ -721,6 +742,7 @@ export const createSearchService = () => {
       byVendor: formatBuckets(byVendorRaw),
       byAffiliate: formatBuckets(byAffiliateRaw),
       byStatus: formatBuckets(byStatusRaw),
+      byCampaign: formatBuckets(byCampaignRaw),
       timeSeriesByEvent: funnel.timeSeriesByEvent,
       funnelTotals: funnel.funnelTotals,
       compareEvents: funnel.compareEvents,
@@ -759,6 +781,7 @@ export const createSearchService = () => {
             byVendor: { terms: { field: 'vendorId', size: 20 } },
             byAffiliate: { terms: { field: 'affiliateId', size: 20 } },
             byStatus: { terms: { field: 'status', size: 20 } },
+            byCampaign: { terms: { field: 'campaignId', size: 100 } },
           },
         });
         const aggs = res.aggregations || {};
@@ -776,6 +799,7 @@ export const createSearchService = () => {
           byVendor: buckets('byVendor'),
           byAffiliate: buckets('byAffiliate'),
           byStatus: buckets('byStatus'),
+          byCampaign: buckets('byCampaign'),
           timeSeriesByEvent: funnel.timeSeriesByEvent,
           funnelTotals: funnel.funnelTotals,
           compareEvents: funnel.compareEvents,
@@ -815,7 +839,7 @@ export const createSearchService = () => {
     applyVisitFilters(queryBuilder, params);
 
     queryBuilder
-      .orderBy('visit.createdAt', 'DESC')
+      .orderBy('visit.updatedAt', 'DESC')
       .addOrderBy('visit.id', 'DESC')
       .take(100000);
 
@@ -885,8 +909,8 @@ export const createSearchService = () => {
       const eventCount = eventCountByVisit.get(visit.id) || 0;
       const campaignName = campaignMap.get(visit.campaignId) || (visit.campaignId ? `Campaign #${visit.campaignId}` : '');
       const vendorName = vendorMap.get(visit.vendorId) || visit.vidRaw || '';
-      const localTime = formatLocalTime(visit.createdAt || visit.updatedAt);
-      const utcTime = (visit.createdAt || visit.updatedAt)?.toISOString?.() || '';
+      const localTime = formatLocalTime(visit.updatedAt || visit.createdAt);
+      const utcTime = (visit.updatedAt || visit.createdAt)?.toISOString?.() || '';
 
       return {
         visitId: visit.id,

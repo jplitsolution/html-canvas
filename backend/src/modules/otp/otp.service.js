@@ -22,6 +22,7 @@ import { cappingService } from '../campaigns/capping.service.js';
 import { HELD_OTP_MESSAGE, parsePayoutPercent } from './helpers/payout.js';
 import { resolveApprovalHold } from './helpers/approval-control.js';
 import { partnerApiService } from '../flow/partner-api.service.js';
+import { queueExposeConversionPostback } from '../partners/helpers/expose-postback.js';
 import {
   exposeVisitStatusPatch,
   isAlreadySubscribedText,
@@ -1611,6 +1612,17 @@ export const createOtpService = () => {
         activeCampaign.cappingInterval,
         vendor.id,
       );
+      await queueExposeConversionPostback({
+        visitId: visit.id,
+        visit,
+        msisdn,
+        campaignId: convCampaignId,
+        trackingId: activeCampaign?.trackingId || '',
+        vendorId: vendor.id,
+        held,
+        payoutPercent,
+        seq: payoutSeq,
+      });
     }
     await redisService.del(exposePendingKey(activeCId, vendor.id, phone));
     await redisService.del(exposePendingKey(cId, vendor.id, phone));

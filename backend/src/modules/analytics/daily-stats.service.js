@@ -80,56 +80,127 @@ export const createDailyStatsService = () => {
     const { from, to } = resolveRangeBounds({ from: date, to: date, timezone: tz });
     const map = new Map();
 
-    const visitRows = await getVisitRepo()
-      .createQueryBuilder('v')
-      .select('v.campaignId', 'campaignId')
-      .addSelect('v.vendorId', 'vendorId')
-      .addSelect('COUNT(*)', 'visits')
-      .addSelect(
-        `SUM(CASE WHEN v.phone IS NOT NULL AND v.phone <> '' THEN 1 ELSE 0 END)`,
-        'msisdnResolved',
-      )
-      .where('v.createdAt BETWEEN :from AND :to', { from, to })
-      .groupBy('v.campaignId')
-      .addGroupBy('v.vendorId')
-      .getRawMany();
+    const eventTypes = Object.keys(EVENT_METRIC);
+    const [
+      visitRows,
+      eventRows,
+      queuedRows,
+      sentRows,
+      skipRows,
+      heRows,
+      unmatchedRows,
+      billingLogRows,
+    ] = await Promise.all([
+      getVisitRepo()
+        .createQueryBuilder('v')
+        .select('v.campaignId', 'campaignId')
+        .addSelect('v.vendorId', 'vendorId')
+        .addSelect('COUNT(*)', 'visits')
+        .addSelect(
+          `SUM(CASE WHEN v.phone IS NOT NULL AND v.phone <> '' THEN 1 ELSE 0 END)`,
+          'msisdnResolved',
+        )
+        .where('v.createdAt BETWEEN :from AND :to', { from, to })
+        .groupBy('v.campaignId')
+        .addGroupBy('v.vendorId')
+        .getRawMany(),
+      getVisitEventRepo()
+        .createQueryBuilder('e')
+        .innerJoin('e.visit', 'v')
+        .select('v.campaignId', 'campaignId')
+        .addSelect('v.vendorId', 'vendorId')
+        .addSelect('e.eventType', 'eventType')
+        .addSelect('COUNT(*)', 'cnt')
+        .where('e.createdAt BETWEEN :from AND :to', { from, to })
+        .andWhere('e.eventType IN (:...eventTypes)', { eventTypes })
+        .groupBy('v.campaignId')
+        .addGroupBy('v.vendorId')
+        .addGroupBy('e.eventType')
+        .getRawMany(),
+      getPostbackRepo()
+        .createQueryBuilder('p')
+        .select('p.campaignId', 'campaignId')
+        .addSelect('p.vendorId', 'vendorId')
+        .addSelect('p.status', 'status')
+        .addSelect('COUNT(*)', 'cnt')
+        .where('p.createdAt BETWEEN :from AND :to', { from, to })
+        .groupBy('p.campaignId')
+        .addGroupBy('p.vendorId')
+        .addGroupBy('p.status')
+        .getRawMany(),
+      getPostbackRepo()
+        .createQueryBuilder('p')
+        .select('p.campaignId', 'campaignId')
+        .addSelect('p.vendorId', 'vendorId')
+        .addSelect('p.status', 'status')
+        .addSelect('COUNT(*)', 'cnt')
+        .where('p.sentAt BETWEEN :from AND :to', { from, to })
+        .groupBy('p.campaignId')
+        .addGroupBy('p.vendorId')
+        .addGroupBy('p.status')
+        .getRawMany(),
+      getPostbackRepo()
+        .createQueryBuilder('p')
+        .select('p.campaignId', 'campaignId')
+        .addSelect('p.vendorId', 'vendorId')
+        .addSelect('COUNT(*)', 'cnt')
+        .where('p.status = :skipped', { skipped: ConversionPostbackStatus.SKIPPED })
+        .andWhere('p.sentAt IS NULL')
+        .andWhere('p.updatedAt BETWEEN :from AND :to', { from, to })
+        .groupBy('p.campaignId')
+        .addGroupBy('p.vendorId')
+        .getRawMany(),
+      getApiCallLogRepo()
+        .createQueryBuilder('l')
+        .leftJoin(Visit, 'v', 'v.id = l.visitId')
+        .select('COALESCE(l.campaignId, v.campaignId)', 'campaignId')
+        .addSelect('v.vendorId', 'vendorId')
+        .addSelect('COUNT(*)', 'cnt')
+        .where('l.createdAt BETWEEN :from AND :to', { from, to })
+        .andWhere('l.callType = :heRedirect', { heRedirect: ApiCallType.HE_REDIRECT })
+        .andWhere('l.success = :fail', { fail: false })
+        .groupBy('l.campaignId')
+        .addGroupBy('v.campaignId')
+        .addGroupBy('v.vendorId')
+        .getRawMany(),
+      getApiCallLogRepo()
+        .createQueryBuilder('l')
+        .leftJoin(Visit, 'v', 'v.id = l.visitId')
+        .select('COALESCE(l.campaignId, v.campaignId)', 'campaignId')
+        .addSelect('v.vendorId', 'vendorId')
+        .addSelect('COUNT(*)', 'cnt')
+        .where('l.createdAt BETWEEN :from AND :to', { from, to })
+        .andWhere('l.callType = :billing', { billing: ApiCallType.BILLING_CALLBACK })
+        .andWhere('(l.success = :fail OR l.visitId IS NULL)', { fail: false })
+        .groupBy('l.campaignId')
+        .addGroupBy('v.campaignId')
+        .addGroupBy('v.vendorId')
+        .getRawMany(),
+      getApiCallLogRepo()
+        .createQueryBuilder('l')
+        .leftJoin(Visit, 'v', 'v.id = l.visitId')
+        .select('COALESCE(l.campaignId, v.campaignId)', 'campaignId')
+        .addSelect('v.vendorId', 'vendorId')
+        .addSelect('COUNT(*)', 'cnt')
+        .where('l.createdAt BETWEEN :from AND :to', { from, to })
+        .andWhere('l.callType = :billing', { billing: ApiCallType.BILLING_CALLBACK })
+        .andWhere('l.success = :ok', { ok: true })
+        .andWhere('l.visitId IS NOT NULL')
+        .groupBy('l.campaignId')
+        .addGroupBy('v.campaignId')
+        .addGroupBy('v.vendorId')
+        .getRawMany(),
+    ]);
 
     for (const row of visitRows) {
       bumpMetric(map, row.campaignId, row.vendorId, 'visits', n(row.visits));
       bumpMetric(map, row.campaignId, row.vendorId, 'msisdnResolved', n(row.msisdnResolved));
     }
 
-    const eventTypes = Object.keys(EVENT_METRIC);
-    const eventRows = await getVisitEventRepo()
-      .createQueryBuilder('e')
-      .innerJoin('e.visit', 'v')
-      .select('v.campaignId', 'campaignId')
-      .addSelect('v.vendorId', 'vendorId')
-      .addSelect('e.eventType', 'eventType')
-      .addSelect('COUNT(*)', 'cnt')
-      .where('e.createdAt BETWEEN :from AND :to', { from, to })
-      .andWhere('e.eventType IN (:...eventTypes)', { eventTypes })
-      .groupBy('v.campaignId')
-      .addGroupBy('v.vendorId')
-      .addGroupBy('e.eventType')
-      .getRawMany();
-
     for (const row of eventRows) {
       const field = EVENT_METRIC[row.eventType];
       if (field) bumpMetric(map, row.campaignId, row.vendorId, field, n(row.cnt));
     }
-
-    const queuedRows = await getPostbackRepo()
-      .createQueryBuilder('p')
-      .select('p.campaignId', 'campaignId')
-      .addSelect('p.vendorId', 'vendorId')
-      .addSelect('p.status', 'status')
-      .addSelect('COUNT(*)', 'cnt')
-      .where('p.createdAt BETWEEN :from AND :to', { from, to })
-      .groupBy('p.campaignId')
-      .addGroupBy('p.vendorId')
-      .addGroupBy('p.status')
-      .getRawMany();
 
     for (const row of queuedRows) {
       bumpMetric(map, row.campaignId, row.vendorId, 'postbacksQueued', n(row.cnt));
@@ -138,18 +209,6 @@ export const createDailyStatsService = () => {
         bumpMetric(map, row.campaignId, row.vendorId, 'pending', n(row.cnt));
       }
     }
-
-    const sentRows = await getPostbackRepo()
-      .createQueryBuilder('p')
-      .select('p.campaignId', 'campaignId')
-      .addSelect('p.vendorId', 'vendorId')
-      .addSelect('p.status', 'status')
-      .addSelect('COUNT(*)', 'cnt')
-      .where('p.sentAt BETWEEN :from AND :to', { from, to })
-      .groupBy('p.campaignId')
-      .addGroupBy('p.vendorId')
-      .addGroupBy('p.status')
-      .getRawMany();
 
     for (const row of sentRows) {
       const status = String(row.status || '');
@@ -162,72 +221,17 @@ export const createDailyStatsService = () => {
       }
     }
 
-    const skipRows = await getPostbackRepo()
-      .createQueryBuilder('p')
-      .select('p.campaignId', 'campaignId')
-      .addSelect('p.vendorId', 'vendorId')
-      .addSelect('COUNT(*)', 'cnt')
-      .where('p.status = :skipped', { skipped: ConversionPostbackStatus.SKIPPED })
-      .andWhere('p.sentAt IS NULL')
-      .andWhere('p.updatedAt BETWEEN :from AND :to', { from, to })
-      .groupBy('p.campaignId')
-      .addGroupBy('p.vendorId')
-      .getRawMany();
-
     for (const row of skipRows) {
       bumpMetric(map, row.campaignId, row.vendorId, 'skipped', n(row.cnt));
     }
-
-    const heRows = await getApiCallLogRepo()
-      .createQueryBuilder('l')
-      .leftJoin(Visit, 'v', 'v.id = l.visitId')
-      .select('COALESCE(l.campaignId, v.campaignId)', 'campaignId')
-      .addSelect('v.vendorId', 'vendorId')
-      .addSelect('COUNT(*)', 'cnt')
-      .where('l.createdAt BETWEEN :from AND :to', { from, to })
-      .andWhere('l.callType = :heRedirect', { heRedirect: ApiCallType.HE_REDIRECT })
-      .andWhere('l.success = :fail', { fail: false })
-      .groupBy('l.campaignId')
-      .addGroupBy('v.campaignId')
-      .addGroupBy('v.vendorId')
-      .getRawMany();
 
     for (const row of heRows) {
       bumpMetric(map, row.campaignId, row.vendorId, 'heFailCg', n(row.cnt));
     }
 
-    const unmatchedRows = await getApiCallLogRepo()
-      .createQueryBuilder('l')
-      .leftJoin(Visit, 'v', 'v.id = l.visitId')
-      .select('COALESCE(l.campaignId, v.campaignId)', 'campaignId')
-      .addSelect('v.vendorId', 'vendorId')
-      .addSelect('COUNT(*)', 'cnt')
-      .where('l.createdAt BETWEEN :from AND :to', { from, to })
-      .andWhere('l.callType = :billing', { billing: ApiCallType.BILLING_CALLBACK })
-      .andWhere('(l.success = :fail OR l.visitId IS NULL)', { fail: false })
-      .groupBy('l.campaignId')
-      .addGroupBy('v.campaignId')
-      .addGroupBy('v.vendorId')
-      .getRawMany();
-
     for (const row of unmatchedRows) {
       bumpMetric(map, row.campaignId, row.vendorId, 'unmatchedCallbacks', n(row.cnt));
     }
-
-    const billingLogRows = await getApiCallLogRepo()
-      .createQueryBuilder('l')
-      .leftJoin(Visit, 'v', 'v.id = l.visitId')
-      .select('COALESCE(l.campaignId, v.campaignId)', 'campaignId')
-      .addSelect('v.vendorId', 'vendorId')
-      .addSelect('COUNT(*)', 'cnt')
-      .where('l.createdAt BETWEEN :from AND :to', { from, to })
-      .andWhere('l.callType = :billing', { billing: ApiCallType.BILLING_CALLBACK })
-      .andWhere('l.success = :ok', { ok: true })
-      .andWhere('l.visitId IS NOT NULL')
-      .groupBy('l.campaignId')
-      .addGroupBy('v.campaignId')
-      .addGroupBy('v.vendorId')
-      .getRawMany();
 
     for (const row of billingLogRows) {
       bumpMetric(map, row.campaignId, row.vendorId, 'billingReceived', n(row.cnt));
@@ -386,7 +390,7 @@ export const createDailyStatsService = () => {
     return [await rollupDay(yesterday, tz)];
   };
 
-  const getReport = async (userId, query = {}) => {
+  const loadReportData = async (userId, query = {}) => {
     const timezone = normalizeTimezone(query.timezone || DEFAULT_TIMEZONE);
     const today = todayYmd(timezone);
     let from = String(query.from || query.date || today).slice(0, 10);
@@ -401,7 +405,6 @@ export const createDailyStatsService = () => {
     const usedDays = days.slice(0, MAX_ROLLUP_DAYS);
     to = usedDays[usedDays.length - 1] || from;
 
-    const groupBy = String(query.groupBy || 'date');
     const includesToday = from <= today && to >= today;
     const yesterdayDate = new Date(`${today}T00:00:00Z`);
     yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);
@@ -412,21 +415,22 @@ export const createDailyStatsService = () => {
       await rollupRange(statsFrom, statsTo, timezone);
     }
 
-    const empty = (source) => ({
+    const { campaignIds, vendorIds, campaigns, vendors } = await resolveUserScope(userId);
+    const emptyBase = {
       from,
       to,
       timezone,
-      groupBy,
       rangeClamped,
-      source,
+      source: includesToday ? 'raw_today' : 'daily_stats',
       todayLive: includesToday,
-      totals: emptyMetrics(),
-      rows: [],
-    });
-
-    const { campaignIds, vendorIds, campaigns, vendors } = await resolveUserScope(userId);
+      named: [],
+      campaigns,
+      vendors,
+      campaignIds,
+      vendorIds,
+    };
     if (!campaignIds.length && !vendorIds.length) {
-      return empty(includesToday ? 'raw_today' : 'daily_stats');
+      return emptyBase;
     }
 
     const campaignId = parseInt(query.campaignId, 10);
@@ -439,10 +443,10 @@ export const createDailyStatsService = () => {
       ? filterCampaignsByMarket(campaigns, query).map((campaign) => campaign.id)
       : null;
     if (allowedCampaignIds && allowedCampaignIds.length === 0) {
-      return empty(includesToday ? 'raw_today' : 'daily_stats');
+      return emptyBase;
     }
     if (Number.isFinite(vendorId) && vendorId > 0 && !vendorIds.includes(vendorId)) {
-      return empty(includesToday ? 'raw_today' : 'daily_stats');
+      return emptyBase;
     }
 
     const campaignMap = Object.fromEntries(campaigns.map((c) => [c.id, c]));
@@ -464,22 +468,17 @@ export const createDailyStatsService = () => {
         vendorCode: vendorMap[vid]?.code || null,
       };
     };
+    const hasVendorPick = Number.isFinite(vendorId) && vendorId > 0;
     const inScope = (row) => {
       const cid = n(row.campaignId);
       const vid = n(row.vendorId);
-      if (allowedCampaignIds) {
-        if (!allowedCampaignIds.includes(cid)) return false;
-      } else if (campaignIds.length && cid !== 0 && !campaignIds.includes(cid)) {
-        return false;
-      }
-      if (Number.isFinite(vendorId) && vendorId > 0 && vid !== vendorId) return false;
-      if (
-        !(Number.isFinite(vendorId) && vendorId > 0) &&
-        vendorIds.length &&
-        vid !== 0 &&
-        !vendorIds.includes(vid)
-      ) {
-        return false;
+      if (allowedCampaignIds && !allowedCampaignIds.includes(cid)) return false;
+      if (hasVendorPick && vid !== vendorId) return false;
+      if (!allowedCampaignIds && !hasVendorPick) {
+        const okCampaign = campaignIds.length > 0 && campaignIds.includes(cid);
+        const okVendor = vendorIds.length > 0 && vendorIds.includes(vid);
+        const okUnattributed = cid === 0 && vid === 0;
+        if (!okCampaign && !okVendor && !okUnattributed) return false;
       }
       return true;
     };
@@ -492,17 +491,25 @@ export const createDailyStatsService = () => {
         .andWhere('s.timezone = :timezone', { timezone });
       if (allowedCampaignIds) {
         qb.andWhere('s.campaignId IN (:...allowedCampaignIds)', { allowedCampaignIds });
-      } else if (campaignIds.length) {
-        qb.andWhere('(s.campaignId IN (:...campaignIds) OR s.campaignId = 0)', {
-          campaignIds,
-        });
       }
-      if (Number.isFinite(vendorId) && vendorId > 0) {
+      if (hasVendorPick) {
         qb.andWhere('s.vendorId = :vendorId', { vendorId });
-      } else if (vendorIds.length) {
-        qb.andWhere('(s.vendorId IN (:...vendorIds) OR s.vendorId = 0)', {
-          vendorIds,
-        });
+      }
+      if (!allowedCampaignIds && !hasVendorPick) {
+        if (campaignIds.length && vendorIds.length) {
+          qb.andWhere(
+            '(s.campaignId IN (:...campaignIds) OR s.vendorId IN (:...vendorIds) OR (s.campaignId = 0 AND s.vendorId = 0))',
+            { campaignIds, vendorIds },
+          );
+        } else if (campaignIds.length) {
+          qb.andWhere('(s.campaignId IN (:...campaignIds) OR (s.campaignId = 0 AND s.vendorId = 0))', {
+            campaignIds,
+          });
+        } else if (vendorIds.length) {
+          qb.andWhere('(s.vendorId IN (:...vendorIds) OR (s.campaignId = 0 AND s.vendorId = 0))', {
+            vendorIds,
+          });
+        }
       }
       const stored = await qb.orderBy('s.statDate', 'DESC').getMany();
       named.push(...stored.map((row) => nameRow(row)));
@@ -521,17 +528,34 @@ export const createDailyStatsService = () => {
         ? 'daily_stats+raw_today'
         : 'raw_today'
       : 'daily_stats';
-    const rows = groupStatsRows(named, groupBy);
     return {
       from,
       to,
       timezone,
-      groupBy: STAT_GROUP_BY_SAFE(groupBy),
       rangeClamped,
       source,
       todayLive: includesToday,
-      totals: totalsFromRows(named),
-      rows,
+      named,
+      campaigns,
+      vendors,
+      campaignIds,
+      vendorIds,
+    };
+  };
+
+  const getReport = async (userId, query = {}) => {
+    const groupBy = String(query.groupBy || 'date');
+    const data = await loadReportData(userId, query);
+    return {
+      from: data.from,
+      to: data.to,
+      timezone: data.timezone,
+      groupBy: STAT_GROUP_BY_SAFE(groupBy),
+      rangeClamped: data.rangeClamped,
+      source: data.source,
+      todayLive: data.todayLive,
+      totals: totalsFromRows(data.named),
+      rows: groupStatsRows(data.named, groupBy),
     };
   };
 
@@ -546,32 +570,17 @@ export const createDailyStatsService = () => {
       dt.setUTCDate(dt.getUTCDate() - (span - 1));
       from = dt.toISOString().slice(0, 10);
     }
-    const dateReport = await getReport(userId, {
+    const reportData = await loadReportData(userId, {
       ...query,
       from,
       to,
       timezone,
-      groupBy: 'date',
     });
-    const vendorReport = await getReport(userId, {
-      ...query,
-      from,
-      to,
-      timezone,
-      groupBy: 'vendor',
-    });
-    const campaignReport = await getReport(userId, {
-      ...query,
-      from,
-      to,
-      timezone,
-      groupBy: 'campaign',
-    });
-    const totals = dateReport.totals || emptyMetrics();
-    const scopedCampaigns = await getCampaignRepo().find({
-      where: { userId },
-      select: ['id', 'verificationMode', 'flowConfig'],
-    });
+    const dateRows = groupStatsRows(reportData.named, 'date');
+    const vendorRows = groupStatsRows(reportData.named, 'vendor');
+    const campaignRows = groupStatsRows(reportData.named, 'campaign');
+    const totals = totalsFromRows(reportData.named);
+    const scopedCampaigns = reportData.campaigns || [];
     const ruleByCampaign = Object.fromEntries(
       scopedCampaigns.map((campaign) => {
         const flow = resolveFlowOrBoth(
@@ -587,21 +596,21 @@ export const createDailyStatsService = () => {
       }),
     );
     let conversions = 0;
-    for (const row of campaignReport.rows || []) {
+    for (const row of campaignRows) {
       const cid = n(row.campaignId);
       conversions += countFlowConversions(
         row,
         ruleByCampaign[cid] || 'subscribe_or_callback',
       );
     }
-    const byOperatorStatus = flattenOperatorStatus(dateReport.rows);
+    const byOperatorStatus = flattenOperatorStatus(dateRows);
     const callbacksReceived =
       byOperatorStatus.reduce((sum, row) => sum + (Number(row.count) || 0), 0) ||
       n(totals.billingReceived) + n(totals.unmatchedCallbacks);
     const byDateMap = Object.fromEntries(
-      (dateReport.rows || []).map((row) => [row.statDate, row]),
+      dateRows.map((row) => [row.statDate, row]),
     );
-    const byDate = eachYmd(dateReport.from, dateReport.to).map((statDate) => {
+    const byDate = eachYmd(reportData.from, reportData.to).map((statDate) => {
       const row = byDateMap[statDate];
       return {
         statDate,
@@ -646,7 +655,7 @@ export const createDailyStatsService = () => {
         )
         .where('p.createdAt BETWEEN :from AND :to', { from: fromDate, to: toDate });
 
-      const { campaignIds, vendorIds, campaigns: scopedCampaigns } = await resolveUserScope(userId);
+      const { campaignIds, vendorIds } = reportData;
       if (campaignIds.length && vendorIds.length) {
         qb.andWhere('(p.campaignId IN (:...campaignIds) OR p.vendorId IN (:...vendorIds))', {
           campaignIds,
@@ -684,7 +693,7 @@ export const createDailyStatsService = () => {
         .getRawMany();
 
       const visitsByVendor = Object.fromEntries(
-        (vendorReport.rows || []).map((r) => [r.vendorId, n(r.visits)]),
+        vendorRows.map((r) => [r.vendorId, n(r.visits)]),
       );
 
       vendorQuality = rawQuality
@@ -732,7 +741,7 @@ export const createDailyStatsService = () => {
       callbacksReceived,
       byOperatorStatus,
       byDate,
-      byVendor: (vendorReport.rows || [])
+      byVendor: vendorRows
         .map((row) => ({
           vendorId: row.vendorId || null,
           vendorName: row.vendorName,
@@ -747,11 +756,11 @@ export const createDailyStatsService = () => {
         }))
         .sort((a, b) => b.total - a.total || b.visits - a.visits),
       vendorQuality,
-      since: dateReport.from,
-      until: dateReport.to,
-      timezone: dateReport.timezone,
-      source: dateReport.source,
-      todayLive: Boolean(dateReport.todayLive),
+      since: reportData.from,
+      until: reportData.to,
+      timezone: reportData.timezone,
+      source: reportData.source,
+      todayLive: Boolean(reportData.todayLive),
     };
   };
 

@@ -350,6 +350,38 @@ const processRow = async (postback, { force = false } = {}) => {
     const classification = classifyChecksubStatus(rawStatusValue);
     const { statusLabel, isSuccess } = classification;
 
+    // Reschedule on transient network/5xx error (up to MAX_NETWORK_RETRIES) instead of failing immediately
+    if (!isSuccess && isTransientNetworkError(httpTrace)) {
+      const retryKey = `delayed_checksub:retries:${id}`;
+      let attempts = 0;
+      try {
+        const raw = await redisService.get(retryKey);
+        attempts = Number(raw) || 0;
+      } catch {}
+      if (attempts < MAX_NETWORK_RETRIES) {
+        try {
+          await redisService.set(retryKey, String(attempts + 1), 3600);
+        } catch {}
+        const nextRun = new Date(Date.now() + NETWORK_RETRY_DELAY_MS);
+        await repo.update(
+          { id },
+          {
+            delayedChecksubStatus: 'pending',
+            delayedChecksubScheduledAt: nextRun,
+            delayedChecksubOutcome: 'network_retry',
+            delayedChecksubResponse: JSON.stringify({
+              retry: attempts + 1,
+              error: httpTrace.errorMessage || `HTTP ${httpTrace.httpStatus || 'network_error'}`,
+            }).slice(0, 2000),
+          },
+        );
+        console.warn(
+          `${LOG_PREFIX} Postback id=${id} transient network error — rescheduled retry ${attempts + 1}/${MAX_NETWORK_RETRIES} at ${nextRun.toISOString()}`,
+        );
+        return;
+      }
+    }
+
     // Build update payload for conversion_postbacks
     const updatePayload = {
       delayedChecksubExecutedAt: new Date(),
@@ -465,12 +497,45 @@ const processRow = async (postback, { force = false } = {}) => {
   }
 };
 
+const MAX_NETWORK_RETRIES = 2;
+const NETWORK_RETRY_DELAY_MS = 5 * 60 * 1000;
+const TICK_LOCK_KEY = 'delayed_checksub:tick_lock';
+const TICK_LOCK_TTL_SEC = 55;
+let isTickRunning = false;
+
+const isTransientNetworkError = (errOrTrace) => {
+  const msg = String(
+    errOrTrace?.errorMessage || errOrTrace?.message || errOrTrace || '',
+  ).toLowerCase();
+  const status = Number(errOrTrace?.httpStatus || 0);
+  if (status >= 500 || status === 429) return true;
+  return (
+    msg.includes('etimedout') ||
+    msg.includes('econnreset') ||
+    msg.includes('econnrefused') ||
+    msg.includes('enotfound') ||
+    msg.includes('socket hang up') ||
+    msg.includes('network') ||
+    msg.includes('timeout')
+  );
+};
+
 /**
  * Main tick handler — fetch up to BATCH_LIMIT due pending rows and
  * process them sequentially to avoid hammering the partner API.
  */
 const runTick = async () => {
+  if (isTickRunning) return;
+  isTickRunning = true;
+  let tickLockAcquired = false;
   try {
+    try {
+      tickLockAcquired = await redisService.setNx(TICK_LOCK_KEY, '1', TICK_LOCK_TTL_SEC);
+      if (!tickLockAcquired) return;
+    } catch {
+      // Redis unavailable — proceed with in-process guard only
+    }
+
     const repo = getRepository(ConversionPostback);
 
     // 1. Fetch scheduled pending rows that are due
@@ -510,11 +575,21 @@ const runTick = async () => {
     console.log(`${LOG_PREFIX} Tick: found ${rowsToProcess.length} row(s) to process.`);
 
     // Sequential processing — avoids burst on partner APIs
+    const seenIds = new Set();
     for (const row of rowsToProcess) {
+      if (!row?.id || seenIds.has(row.id)) continue;
+      seenIds.add(row.id);
       await processRow(row);
     }
   } catch (err) {
     console.error(`${LOG_PREFIX} Tick error:`, err.message);
+  } finally {
+    isTickRunning = false;
+    if (tickLockAcquired) {
+      try {
+        await redisService.del(TICK_LOCK_KEY);
+      } catch {}
+    }
   }
 };
 

@@ -165,20 +165,11 @@ export function createPostbackQuery(deps) {
       timezone: query.timezone,
     });
     if (from && to) {
-      qb.andWhere(
-        `(${alias}.createdAt BETWEEN :from AND :to OR ${alias}.updatedAt BETWEEN :from AND :to OR ${alias}.sentAt BETWEEN :from AND :to)`,
-        { from, to },
-      );
+      qb.andWhere(`${alias}.createdAt BETWEEN :from AND :to`, { from, to });
     } else if (from) {
-      qb.andWhere(
-        `(${alias}.createdAt >= :from OR ${alias}.updatedAt >= :from OR ${alias}.sentAt >= :from)`,
-        { from },
-      );
+      qb.andWhere(`${alias}.createdAt >= :from`, { from });
     } else if (to) {
-      qb.andWhere(
-        `(${alias}.createdAt <= :to OR ${alias}.updatedAt <= :to OR ${alias}.sentAt <= :to)`,
-        { to },
-      );
+      qb.andWhere(`${alias}.createdAt <= :to`, { to });
     }
     return { from, to };
   };
@@ -591,7 +582,7 @@ export function createPostbackQuery(deps) {
 
     const total = await qb.clone().getCount();
     const rows = await qb
-      .orderBy('p.updatedAt', 'DESC')
+      .orderBy('p.createdAt', 'DESC')
       .addOrderBy('p.id', 'DESC')
       .skip((page - 1) * limit)
       .take(limit)
@@ -831,13 +822,22 @@ export function createPostbackQuery(deps) {
     const { from, to } = resolveRangeBounds({ from: date, to: endDate, timezone });
     const meta = { date, timezone, from: date, to: endDate, rangeClamped };
 
-    const { campaignIds, vendorIds, vendors } = await resolveUserScope(userId);
+    const { campaignIds, vendorIds, campaigns, vendors } = await resolveUserScope(userId);
     if (!campaignIds.length && !vendorIds.length) {
       return emptyDayReport(meta);
     }
 
     const filters = parseReportQuery(query);
-    if (filters.campaignId && !campaignIds.includes(filters.campaignId)) {
+    const hasMarketFilter = Boolean(
+      String(query.country || '').trim() || String(query.operator || '').trim(),
+    );
+    const marketCampaignIds = hasMarketFilter
+      ? filterCampaignsByMarket(campaigns, query).map((c) => c.id)
+      : campaignIds;
+    if (hasMarketFilter && !marketCampaignIds.length) {
+      return emptyDayReport(meta);
+    }
+    if (filters.campaignId && !marketCampaignIds.includes(filters.campaignId)) {
       return emptyDayReport(meta);
     }
     if (filters.vendorId && !vendorIds.includes(filters.vendorId)) {
@@ -845,22 +845,23 @@ export function createPostbackQuery(deps) {
     }
     const scopedCampaignIds = filters.campaignId
       ? [filters.campaignId]
-      : campaignIds;
+      : marketCampaignIds;
     const scopedVendorIds = filters.vendorId ? [filters.vendorId] : vendorIds;
 
     const vendorMap = Object.fromEntries(vendors.map((v) => [v.id, v]));
 
     const pbQ = getPostbackRepo()
       .createQueryBuilder('p')
-      .where(
-        '(p.createdAt BETWEEN :from AND :to OR p.updatedAt BETWEEN :from AND :to OR p.sentAt BETWEEN :from AND :to)',
-        { from, to },
-      );
+      .where('p.createdAt BETWEEN :from AND :to', { from, to });
     // A picked offer/vendor must narrow the query. OR-ing every vendor the
     // user owns ignores the offer filter and pulls other offers into the file.
     if (filters.campaignId) {
       pbQ.andWhere('p.campaignId = :filterCampaignId', {
         filterCampaignId: filters.campaignId,
+      });
+    } else if (hasMarketFilter) {
+      pbQ.andWhere('p.campaignId IN (:...marketCampaignIds)', {
+        marketCampaignIds: scopedCampaignIds,
       });
     }
     if (filters.vendorId) {
@@ -868,7 +869,7 @@ export function createPostbackQuery(deps) {
         filterVendorId: filters.vendorId,
       });
     }
-    if (!filters.campaignId && !filters.vendorId) {
+    if (!filters.campaignId && !filters.vendorId && !hasMarketFilter) {
       applyUserScope(pbQ, 'p', campaignIds, vendorIds);
     }
     if (filters.q) {
@@ -878,7 +879,38 @@ export function createPostbackQuery(deps) {
         { like },
       );
     }
+    const statuses = parseMultiParam(query.status).map((v) => v.toLowerCase());
+    const checksubTokens = parseMultiParam(query.checksubStatus);
+    const operatorStatusFilter = String(query.operatorStatus || '').trim().toLowerCase();
+    const campidFilter = String(query.campid || '').trim();
+    if (statuses.length === 1) {
+      pbQ.andWhere('LOWER(p.status) = :pbStatus', { pbStatus: statuses[0] });
+    } else if (statuses.length > 1) {
+      pbQ.andWhere('LOWER(p.status) IN (:...pbStatuses)', { pbStatuses: statuses });
+    }
+    if (checksubTokens.length) {
+      applyChecksubStatusFilter(pbQ, checksubTokens);
+    }
+    if (operatorStatusFilter) {
+      pbQ.andWhere('LOWER(p.operatorStatus) = :pbOperatorStatus', {
+        pbOperatorStatus: operatorStatusFilter,
+      });
+    }
+    if (campidFilter) {
+      const campidLike = `%${campidFilter.replace(/[\\%_]/g, '\\$&')}%`;
+      pbQ.andWhere(
+        '(LOWER(p.campid) LIKE :pbCampidLike OR LOWER(p.trackingCampid) LIKE :pbCampidLike)',
+        { pbCampidLike: campidLike.toLowerCase() },
+      );
+    }
+    const hasPostbackOnlyFilter = Boolean(
+      statuses.length || checksubTokens.length || operatorStatusFilter || campidFilter,
+    );
     const postbacks = await pbQ.orderBy('p.id', 'DESC').getMany();
+
+    if (hasPostbackOnlyFilter && postbacks.length === 0) {
+      return emptyDayReport(meta);
+    }
 
     const seedMsisdns = [
       ...new Set(postbacks.map((p) => digitsMsisdn(p.msisdn)).filter(Boolean)),
@@ -906,11 +938,29 @@ export function createPostbackQuery(deps) {
         { like },
       );
     }
-    if (scopedCampaignIds.length) {
-      logQ.andWhere(
-        `(l.campaignId IN (:...campaignIds) OR ${unmatchedHits})`,
-        { campaignIds: scopedCampaignIds, hitTypes },
-      );
+    if (hasPostbackOnlyFilter) {
+      const parts = [];
+      if (seedMsisdns.length) parts.push('l.msisdn IN (:...seedMsisdns)');
+      if (seedVisitIds.length) parts.push('l.visitId IN (:...seedVisitIds)');
+      if (parts.length) {
+        logQ.andWhere(`(${parts.join(' OR ')})`, {
+          ...(seedMsisdns.length ? { seedMsisdns } : {}),
+          ...(seedVisitIds.length ? { seedVisitIds } : {}),
+        });
+      } else {
+        logQ.andWhere('1 = 0');
+      }
+    } else if (scopedCampaignIds.length) {
+      if (hasMarketFilter) {
+        logQ.andWhere('l.campaignId IN (:...campaignIds)', {
+          campaignIds: scopedCampaignIds,
+        });
+      } else {
+        logQ.andWhere(
+          `(l.campaignId IN (:...campaignIds) OR ${unmatchedHits})`,
+          { campaignIds: scopedCampaignIds, hitTypes },
+        );
+      }
     } else if (seedMsisdns.length || seedVisitIds.length) {
       const parts = [unmatchedHits];
       if (seedMsisdns.length) parts.push('l.msisdn IN (:...seedMsisdns)');
@@ -926,7 +976,7 @@ export function createPostbackQuery(deps) {
     const logs = await logQ.orderBy('l.id', 'ASC').getMany();
 
     let events = [];
-    if (scopedCampaignIds.length) {
+    if (scopedCampaignIds.length && !hasPostbackOnlyFilter) {
       const eventQ = getVisitEventRepo()
         .createQueryBuilder('e')
         .innerJoinAndSelect('e.visit', 'v')

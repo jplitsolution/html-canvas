@@ -36,7 +36,9 @@ export async function getPostbackSummary({ days, from, to, timezone, country, op
   if (vendorId) params.set('vendorId', String(vendorId))
   if (offerCode) params.set('offerCode', offerCode)
   const qs = params.toString()
-  return apiClient(`/partners/postbacks/summary${qs ? `?${qs}` : ''}`)
+  return apiClient(`/partners/postbacks/summary${qs ? `?${qs}` : ''}`, {
+    timeout: 60000,
+  })
 }
 
 export async function listPostbacks({
@@ -76,7 +78,9 @@ export async function listPostbacks({
   if (from) params.set('from', from)
   if (to) params.set('to', to)
   if (timezone) params.set('timezone', timezone)
-  return apiClient(`/partners/postbacks?${params.toString()}`)
+  return apiClient(`/partners/postbacks?${params.toString()}`, {
+    timeout: 60000,
+  })
 }
 
 export async function getPostback(id) {
@@ -100,6 +104,8 @@ export async function getPostbackStats({
   from,
   to,
   timezone,
+  country,
+  operator,
   campaignId,
   vendorId,
   groupBy,
@@ -108,6 +114,8 @@ export async function getPostbackStats({
   if (from) params.set('from', from)
   if (to) params.set('to', to)
   if (timezone) params.set('timezone', timezone)
+  if (country) params.set('country', country)
+  if (operator) params.set('operator', operator)
   if (campaignId) params.set('campaignId', String(campaignId))
   if (vendorId) params.set('vendorId', String(vendorId))
   if (groupBy) params.set('groupBy', groupBy)
@@ -121,9 +129,15 @@ function reportQuery({
   from,
   to,
   timezone,
+  country,
+  operator,
   campaignId,
   vendorId,
   offerCode,
+  status,
+  checksubStatus,
+  operatorStatus,
+  campid,
   outcome,
   hitType,
   q,
@@ -138,9 +152,19 @@ function reportQuery({
   if (from) params.set('from', from)
   if (to) params.set('to', to)
   if (timezone) params.set('timezone', timezone)
+  if (country) params.set('country', country)
+  if (operator) params.set('operator', operator)
   if (campaignId) params.set('campaignId', String(campaignId))
   if (vendorId) params.set('vendorId', String(vendorId))
   if (offerCode) params.set('offerCode', offerCode)
+  const statusValue = Array.isArray(status) ? status.filter(Boolean).join(',') : status
+  const checksubValue = Array.isArray(checksubStatus)
+    ? checksubStatus.filter(Boolean).join(',')
+    : checksubStatus
+  if (statusValue && statusValue !== 'all') params.set('status', statusValue)
+  if (checksubValue) params.set('checksubStatus', checksubValue)
+  if (operatorStatus) params.set('operatorStatus', operatorStatus)
+  if (campid) params.set('campid', campid)
   if (outcome && outcome !== 'all') params.set('outcome', outcome)
   if (hitType && hitType !== 'all') params.set('hitType', hitType)
   if (q) params.set('q', q)

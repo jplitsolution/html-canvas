@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ResponsiveContainer,
   AreaChart,
@@ -861,6 +861,15 @@ function CampaignLogsPage() {
   const [logs, setLogs] = useState({ items: [], total: 0, page: 1, size: PAGE_SIZE })
   const [loading, setLoading] = useState(false)
   const [exportingFormat, setExportingFormat] = useState(null)
+  const [debouncedQ, setDebouncedQ] = useState(() => filters.q || '')
+  const fetchRequestIdRef = useRef(0)
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQ(filters.q || '')
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [filters.q])
 
   const handleExport = useCallback(async (format = 'csv') => {
     if (!selectedId || exportingFormat) return
@@ -971,18 +980,24 @@ function CampaignLogsPage() {
     })
   }, [timezone, datePreset])
 
+  const effectiveFilters = useMemo(
+    () => ({ ...filters, q: debouncedQ }),
+    [filters, debouncedQ],
+  )
+
   const fetchData = useCallback(async () => {
     if (!selectedId) return
+    const reqId = ++fetchRequestIdRef.current
     setLoading(true)
     try {
-      const interval = resolveInterval(datePreset, filters.from, filters.to)
+      const interval = resolveInterval(datePreset, effectiveFilters.from, effectiveFilters.to)
       const aggParams = {
-        ...filters,
+        ...effectiveFilters,
         interval,
         timezone,
         compareEvents: compareEvents.join(','),
       }
-      const params = { ...filters, page, size: PAGE_SIZE, timezone, view: 'sessions' }
+      const params = { ...effectiveFilters, page, size: PAGE_SIZE, timezone, view: 'sessions' }
       if (datePreset === 'all') {
         delete aggParams.from
         delete aggParams.to
@@ -994,14 +1009,18 @@ function CampaignLogsPage() {
         isAll ? getAllCampaignLogAggregations(aggParams) : getCampaignLogAggregations(selectedId, aggParams),
         isAll ? searchAllCampaignLogs(params) : searchCampaignLogs(selectedId, params),
       ])
+      if (reqId !== fetchRequestIdRef.current) return
       setAggs(aggRes)
       setLogs(logRes)
     } catch (err) {
+      if (reqId !== fetchRequestIdRef.current) return
       addToast(err.message || 'Failed to load logs', 'error')
     } finally {
-      setLoading(false)
+      if (reqId === fetchRequestIdRef.current) {
+        setLoading(false)
+      }
     }
-  }, [selectedId, filters, page, addToast, datePreset, timezone, compareEvents])
+  }, [selectedId, effectiveFilters, page, addToast, datePreset, timezone, compareEvents])
 
   useEffect(() => {
     fetchData()
@@ -1881,7 +1900,7 @@ function CampaignLogsPage() {
                         <td className="px-4 py-3 text-xs text-gray-700">
                           {row.vendorId || row.vidRaw ? (
                             <span className="font-semibold text-gray-800">
-                              {getVendorLabel(row.vendorId) || row.vidRaw}
+                              {row.vendorId ? getVendorLabel(row.vendorId) : row.vidRaw}
                             </span>
                           ) : <span className="text-gray-300">—</span>}
                         </td>

@@ -491,6 +491,8 @@ function PostbackDayLogsPage() {
     const f = searchParams.get('filter')
     return FILTER_IDS.has(f) && f !== 'all' ? 'numbers' : 'hits'
   })
+  const [country] = useState(() => searchParams.get('country') || '')
+  const [operator] = useState(() => searchParams.get('operator') || '')
   const [campaignId, setCampaignId] = useState(() => searchParams.get('campaignId') || '')
   const [vendorId, setVendorId] = useState(() => searchParams.get('vendorId') || '')
   const [groupBy, setGroupBy] = useState(() => {
@@ -512,6 +514,8 @@ function PostbackDayLogsPage() {
       from: dateRange.from,
       to: dateRange.to,
       timezone,
+      country: country || undefined,
+      operator: operator || undefined,
       campaignId: campaignId || undefined,
       vendorId: vendorId || undefined,
       outcome: filter,
@@ -525,6 +529,8 @@ function PostbackDayLogsPage() {
       dateRange.from,
       dateRange.to,
       timezone,
+      country,
+      operator,
       campaignId,
       vendorId,
       filter,
@@ -545,6 +551,8 @@ function PostbackDayLogsPage() {
           from: dateRange.from,
           to: dateRange.to,
           timezone,
+          country: country || undefined,
+          operator: operator || undefined,
           campaignId: campaignId || undefined,
           vendorId: vendorId || undefined,
           groupBy,

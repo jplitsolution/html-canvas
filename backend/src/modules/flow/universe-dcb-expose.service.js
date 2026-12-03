@@ -33,6 +33,7 @@ import {
 } from './helpers/universe-dcb-purchase-types.js';
 import { HELD_OTP_MESSAGE } from '../otp/helpers/payout.js';
 import { resolveApprovalHold } from '../otp/helpers/approval-control.js';
+import { queueExposeConversionPostback } from '../partners/helpers/expose-postback.js';
 
 const localCorrelations = new Map();
 const localConfirmLocks = new Set();
@@ -901,6 +902,17 @@ export const createUniverseDcbExposeService = (
           payoutPercent: decision.payoutPercent,
           seq: decision.seq,
           clientResponse: decision.held ? 'invalid_otp' : undefined,
+        });
+
+        await queueExposeConversionPostback({
+          visitId: ctx.visitId,
+          msisdn: ctx.msisdn,
+          campaignId: ctx.campaign.id,
+          trackingId: ctx.campaign.trackingId || '',
+          vendorId: ctx.vendor.id,
+          held: decision.held,
+          payoutPercent: decision.payoutPercent,
+          seq: decision.seq,
         });
 
         if (decision.held) {

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   RefreshCw,
@@ -178,7 +178,10 @@ function PostbacksPage() {
       .catch(() => {})
   }, [fetchCampaigns, fetchVendors])
 
+  const loadRequestIdRef = useRef(0)
+
   const load = useCallback(async () => {
+    const reqId = ++loadRequestIdRef.current
     setLoading(true)
     setError('')
     try {
@@ -210,13 +213,17 @@ function PostbacksPage() {
           ...rangeParams,
         }),
       ])
+      if (reqId !== loadRequestIdRef.current) return
       setSummary(sum)
       setItems(list?.items || [])
       setTotal(list?.total || 0)
     } catch (err) {
+      if (reqId !== loadRequestIdRef.current) return
       setError(err?.message || 'Failed to load postbacks')
     } finally {
-      setLoading(false)
+      if (reqId === loadRequestIdRef.current) {
+        setLoading(false)
+      }
     }
   }, [page, statuses, checksubStatuses, operatorStatus, q, campid, vendorId, campaignId, country, operator, dateRange.from, dateRange.to, timezone])
 
@@ -271,6 +278,11 @@ function PostbacksPage() {
         vendorId: vendorId || undefined,
         country: country || undefined,
         operator: operator || undefined,
+        status: statuses.length ? statuses : undefined,
+        checksubStatus: checksubStatuses.length ? checksubStatuses : undefined,
+        operatorStatus: operatorStatus || undefined,
+        campid: campid || undefined,
+        q: q || undefined,
         format: 'csv',
       })
       addToast(`Exported ${result.filename} (also saved on server)`, 'success')
@@ -1017,6 +1029,29 @@ function PostbacksPage() {
         </div>
 
         <div className="bg-white border border-gray-100 rounded-2xl shadow-xs overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 border-b border-gray-100 bg-gray-50/40 text-xs text-gray-600">
+            <div className="font-medium">
+              {loading && !items.length ? (
+                'Loading postbacks…'
+              ) : total > 0 ? (
+                <>
+                  Showing{' '}
+                  <span className="font-semibold text-gray-900">
+                    {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)}
+                  </span>{' '}
+                  of <span className="font-semibold text-indigo-600">{total}</span> postbacks
+                </>
+              ) : (
+                '0 postbacks'
+              )}
+            </div>
+            {total > 0 ? (
+              <div className="text-gray-500">
+                Page <span className="font-semibold text-gray-800">{page}</span> of{' '}
+                <span className="font-semibold text-gray-800">{totalPages}</span>
+              </div>
+            ) : null}
+          </div>
           {loading && !items.length ? (
             <div className="p-10 text-center text-sm text-gray-500">Loading…</div>
           ) : !items.length ? (
@@ -1152,7 +1187,7 @@ function PostbacksPage() {
             </div>
           )}
 
-          {totalPages > 1 ? (
+          {total > 0 ? (
             <div className="flex items-center justify-between px-5 py-3 border-t border-gray-100 text-sm text-gray-600">
               <span>
                 Page {page} of {totalPages} · {total} total
