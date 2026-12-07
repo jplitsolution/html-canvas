@@ -273,6 +273,12 @@ export const createPostbackRegister = (deps) => {
       if (input.operatorStatus) {
         existing.operatorStatus = String(input.operatorStatus).slice(0, 64);
       }
+      if (input.chargeAmount != null && String(input.chargeAmount).trim() !== '') {
+        existing.chargeAmount = String(input.chargeAmount).trim().slice(0, 64);
+      }
+      if (input.chargeStatus != null && String(input.chargeStatus).trim() !== '') {
+        existing.chargeStatus = String(input.chargeStatus).trim().slice(0, 64);
+      }
 
       const row = await getPostbackRepo().save(existing);
 
@@ -323,6 +329,14 @@ export const createPostbackRegister = (deps) => {
         operatorStatus: input.operatorStatus
           ? String(input.operatorStatus).slice(0, 64)
           : null,
+        chargeAmount:
+          input.chargeAmount != null && String(input.chargeAmount).trim() !== ''
+            ? String(input.chargeAmount).trim().slice(0, 64)
+            : null,
+        chargeStatus:
+          input.chargeStatus != null && String(input.chargeStatus).trim() !== ''
+            ? String(input.chargeStatus).trim().slice(0, 64)
+            : null,
       }),
     );
 

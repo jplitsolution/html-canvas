@@ -100,6 +100,18 @@ export const ConversionPostbackSchema = new EntitySchema({
       length: 64,
       nullable: true,
     },
+    chargeAmount: {
+      name: 'charge_amount',
+      type: 'varchar',
+      length: 64,
+      nullable: true,
+    },
+    chargeStatus: {
+      name: 'charge_status',
+      type: 'varchar',
+      length: 64,
+      nullable: true,
+    },
     httpStatus: {
       name: 'http_status',
       type: 'int',

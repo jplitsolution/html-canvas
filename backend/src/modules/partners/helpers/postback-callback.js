@@ -46,6 +46,16 @@ export const parseCallbackClickId = (query = {}) =>
 export const parseCallbackMsisdn = (query = {}) =>
   String(query.msisdn || query.phone || '').replace(/\D/g, '');
 
+const parseCallbackField = (query = {}, ...keys) => {
+  for (const key of keys) {
+    const raw = query?.[key];
+    if (raw != null && String(raw).trim() !== '') {
+      return String(raw).trim().slice(0, 64);
+    }
+  }
+  return null;
+};
+
 export const createPostbackCallback = (deps) => {
   const {
     getPostbackRepo,
@@ -104,6 +114,8 @@ export const createPostbackCallback = (deps) => {
     const incomingMsisdn = parseCallbackMsisdn(query);
     const clickId = parseCallbackClickId(query);
     const status = parseOperatorStatus(query);
+    const chargeAmount = parseCallbackField(query, 'chargeAmount', 'charge_amount');
+    const chargeStatus = parseCallbackField(query, 'chargeStatus', 'charge_status');
 
     const findLatestByMsisdn = async (msisdn) => {
       if (!msisdn) return null;
@@ -331,6 +343,8 @@ export const createPostbackCallback = (deps) => {
       const decision = describeVendorFireDecision(status, allowedStatuses);
       const fireVendor = decision.shouldFire;
       pending.operatorStatus = status;
+      if (chargeAmount !== null) pending.chargeAmount = chargeAmount;
+      if (chargeStatus !== null) pending.chargeStatus = chargeStatus;
       const alreadySent = pending.status === ConversionPostbackStatus.SENT;
       const alreadyPayoutHeld =
         pending.status === ConversionPostbackStatus.SKIPPED &&
@@ -513,6 +527,8 @@ export const createPostbackCallback = (deps) => {
         keepIfSent: true,
         asReceived: willFireVendor,
         operatorStatus: status,
+        chargeAmount,
+        chargeStatus,
       });
       if (registered.skipped && !registered.id) {
         return { success: false, ...registered, operatorStatus: status };

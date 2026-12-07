@@ -72,6 +72,7 @@ export const initDatabase = async () => {
   await ensureVisitsChecksubColumns(dataSource);
   await ensureDailyStatsTable(dataSource);
   await ensureOperatorStatusJsonOnDailyStats(dataSource);
+  await ensureChargeFieldsOnPostbacks(dataSource);
   return dataSource;
 };
 
@@ -779,6 +780,36 @@ async function ensureOperatorStatusJsonOnDailyStats(ds) {
     }
   } catch (err) {
     console.warn('ensureOperatorStatusJsonOnDailyStats:', err.message);
+  }
+}
+
+/** Charge amount and charge status from operator billing callback. */
+async function ensureChargeFieldsOnPostbacks(ds) {
+  const isPostgres = (ds.options.type || 'postgres') === 'postgres';
+  try {
+    if (isPostgres) {
+      await ds.query(`
+        ALTER TABLE "conversion_postbacks"
+        ADD COLUMN IF NOT EXISTS "charge_amount" varchar(64),
+        ADD COLUMN IF NOT EXISTS "charge_status" varchar(64)
+      `);
+    } else {
+      for (const col of ['charge_amount', 'charge_status']) {
+        const rows = await ds.query(
+          `SELECT COUNT(*) AS cnt FROM information_schema.COLUMNS
+           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'conversion_postbacks' AND COLUMN_NAME = ?`,
+          [col],
+        );
+        const cnt = Number(rows?.[0]?.cnt ?? rows?.[0]?.CNT ?? 0);
+        if (!cnt) {
+          await ds.query(
+            `ALTER TABLE \`conversion_postbacks\` ADD COLUMN \`${col}\` varchar(64) NULL`,
+          );
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('ensureChargeFieldsOnPostbacks:', err.message);
   }
 }
 

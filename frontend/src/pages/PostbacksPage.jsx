@@ -1068,6 +1068,8 @@ function PostbacksPage() {
                     <th className="px-3 py-3 font-medium">Offer</th>
                     <th className="px-3 py-3 font-medium">MSISDN</th>
                     <th className="px-3 py-3 font-medium">Callback</th>
+                    <th className="px-3 py-3 font-medium">Charge Amount</th>
+                    <th className="px-3 py-3 font-medium">Charge Status</th>
                     <th className="px-3 py-3 font-medium">30m Check</th>
                     <th className="px-3 py-3 font-medium">Postback</th>
                     <th className="px-3 py-3 font-medium">Vendor</th>
@@ -1126,6 +1128,26 @@ function PostbacksPage() {
                         <span className={operatorStatusBadge(row.operatorStatus)}>
                           {row.operatorStatus || '—'}
                         </span>
+                      </td>
+                      <td className="px-3 py-3 font-mono text-xs text-gray-800 whitespace-nowrap">
+                        {row.chargeAmount != null && row.chargeAmount !== '' ? row.chargeAmount : '—'}
+                      </td>
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        {row.chargeStatus != null && row.chargeStatus !== '' ? (
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-mono font-medium ${
+                              String(row.chargeStatus) === '0'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : String(row.chargeStatus) === '-1'
+                                  ? 'bg-rose-50 text-rose-700'
+                                  : 'bg-slate-100 text-slate-700'
+                            }`}
+                          >
+                            {row.chargeStatus}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-gray-400">—</span>
+                        )}
                       </td>
                       <td className="px-3 py-3">
                         {delayedChecksubBadge(row.delayedChecksubStatus, row.delayedChecksubOutcome)}
