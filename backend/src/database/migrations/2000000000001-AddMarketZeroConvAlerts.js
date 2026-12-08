@@ -30,6 +30,13 @@ export class AddMarketZeroConvAlerts2000000000001 {
           CONSTRAINT "UQ_alert_settings_user_id" UNIQUE ("user_id")
         )
       `);
+
+      await queryRunner.query(
+        `CREATE INDEX IF NOT EXISTS "IDX_VISIT_CAMPAIGN_CREATED_AT" ON "visits" ("campaign_id", "created_at")`,
+      );
+      await queryRunner.query(
+        `CREATE INDEX IF NOT EXISTS "IDX_postbacks_campaign_created_at" ON "conversion_postbacks" ("campaign_id", "created_at")`,
+      );
     } else {
       if (!(await queryRunner.hasColumn('operators', 'zero_conv_alert_enabled'))) {
         await queryRunner.query(
@@ -52,12 +59,31 @@ export class AddMarketZeroConvAlerts2000000000001 {
           UNIQUE KEY \`UQ_alert_settings_user_id\` (\`user_id\`)
         )
       `);
+
+      for (const [table, idxName] of [
+        ['visits', 'IDX_VISIT_CAMPAIGN_CREATED_AT'],
+        ['conversion_postbacks', 'IDX_postbacks_campaign_created_at'],
+      ]) {
+        const idxRows = await queryRunner.query(
+          `SELECT COUNT(*) AS cnt FROM information_schema.STATISTICS
+           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?`,
+          [table, idxName],
+        );
+        const cnt = Number(idxRows?.[0]?.cnt ?? idxRows?.[0]?.CNT ?? 0);
+        if (!cnt) {
+          await queryRunner.query(
+            `CREATE INDEX \`${idxName}\` ON \`${table}\` (\`campaign_id\`, \`created_at\`)`,
+          );
+        }
+      }
     }
   }
 
   async down(queryRunner) {
     const isPostgres = queryRunner.connection.options.type === 'postgres';
     if (isPostgres) {
+      await queryRunner.query(`DROP INDEX IF EXISTS "IDX_postbacks_campaign_created_at"`);
+      await queryRunner.query(`DROP INDEX IF EXISTS "IDX_VISIT_CAMPAIGN_CREATED_AT"`);
       await queryRunner.query(`DROP TABLE IF EXISTS "alert_settings"`);
       if (await queryRunner.hasColumn('operators', 'zero_conv_alert_enabled')) {
         await queryRunner.query(

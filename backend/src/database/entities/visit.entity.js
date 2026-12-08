@@ -158,5 +158,6 @@ export const VisitSchema = new EntitySchema({
     { name: 'IDX_VISIT_RCID', columns: ['rcid'] },
     { name: 'IDX_VISIT_CAMPID', columns: ['campid'] },
     { name: 'IDX_VISIT_TRACKING_CAMPID', columns: ['trackingCampid'] },
+    { name: 'IDX_VISIT_CAMPAIGN_CREATED_AT', columns: ['campaignId', 'createdAt'] },
   ],
 });

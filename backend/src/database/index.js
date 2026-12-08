@@ -837,6 +837,12 @@ async function ensureMarketZeroConvAlertsSchema(ds) {
           CONSTRAINT "UQ_alert_settings_user_id" UNIQUE ("user_id")
         )
       `);
+      await ds.query(
+        `CREATE INDEX IF NOT EXISTS "IDX_VISIT_CAMPAIGN_CREATED_AT" ON "visits" ("campaign_id", "created_at")`,
+      );
+      await ds.query(
+        `CREATE INDEX IF NOT EXISTS "IDX_postbacks_campaign_created_at" ON "conversion_postbacks" ("campaign_id", "created_at")`,
+      );
     } else {
       const rows = await ds.query(
         `SELECT COUNT(*) AS cnt FROM information_schema.COLUMNS
@@ -861,6 +867,22 @@ async function ensureMarketZeroConvAlertsSchema(ds) {
           UNIQUE KEY \`UQ_alert_settings_user_id\` (\`user_id\`)
         )
       `);
+      for (const [table, idxName] of [
+        ['visits', 'IDX_VISIT_CAMPAIGN_CREATED_AT'],
+        ['conversion_postbacks', 'IDX_postbacks_campaign_created_at'],
+      ]) {
+        const idxRows = await ds.query(
+          `SELECT COUNT(*) AS cnt FROM information_schema.STATISTICS
+           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?`,
+          [table, idxName],
+        );
+        const idxCnt = Number(idxRows?.[0]?.cnt ?? idxRows?.[0]?.CNT ?? 0);
+        if (!idxCnt) {
+          await ds.query(
+            `CREATE INDEX \`${idxName}\` ON \`${table}\` (\`campaign_id\`, \`created_at\`)`,
+          );
+        }
+      }
     }
   } catch (err) {
     console.warn('ensureMarketZeroConvAlertsSchema:', err.message);

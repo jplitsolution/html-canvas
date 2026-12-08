@@ -180,5 +180,6 @@ export const ConversionPostbackSchema = new EntitySchema({
     { name: 'IDX_postbacks_campid', columns: ['campid'] },
     { name: 'IDX_postbacks_click_id', columns: ['clickId'] },
     { name: 'IDX_postbacks_delayed_checksub', columns: ['delayedChecksubStatus', 'delayedChecksubScheduledAt'] },
+    { name: 'IDX_postbacks_campaign_created_at', columns: ['campaignId', 'createdAt'] },
   ],
 });
