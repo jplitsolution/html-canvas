@@ -27,6 +27,11 @@ export const OperatorSchema = new EntitySchema({
       name: 'user_id',
       type: 'int',
     },
+    zeroConvAlertEnabled: {
+      name: 'zero_conv_alert_enabled',
+      type: 'boolean',
+      default: false,
+    },
     createdAt: {
       name: 'created_at',
       type: 'timestamp',

@@ -20,6 +20,13 @@ export async function updateMarket(countryCode, operatorCode, payload) {
   )
 }
 
+export async function toggleMarketAlert(countryCode, operatorCode, enabled) {
+  return apiClient(
+    `/markets/${encodeURIComponent(countryCode)}/${encodeURIComponent(operatorCode)}/alert-toggle`,
+    { method: 'PATCH', body: { enabled } },
+  )
+}
+
 export async function listMarketCampaigns(countryCode, operatorCode) {
   const campaigns = await apiClient(
     `/markets/${encodeURIComponent(countryCode)}/${encodeURIComponent(operatorCode)}/campaigns`,

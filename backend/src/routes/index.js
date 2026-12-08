@@ -21,6 +21,7 @@ import analyticsRoutes from '../modules/analytics/analytics.routes.js';
 import logsRoutes from '../modules/logs/logs.routes.js';
 import adminRoutes from '../modules/admin/admin.routes.js';
 import testRoutes from '../modules/test/test.routes.js';
+import alertsRoutes from '../modules/alerts/alerts.routes.js';
 
 export function registerRoutes(app) {
   app.use('/api/auth', authRoutes);
@@ -36,4 +37,5 @@ export function registerRoutes(app) {
   app.use('/api/analytics', analyticsRoutes);
   app.use('/api/logs', logsRoutes);
   app.use('/api/test', testRoutes);
+  app.use('/api/alerts', alertsRoutes);
 }

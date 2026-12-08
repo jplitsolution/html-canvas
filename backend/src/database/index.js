@@ -73,6 +73,7 @@ export const initDatabase = async () => {
   await ensureDailyStatsTable(dataSource);
   await ensureOperatorStatusJsonOnDailyStats(dataSource);
   await ensureChargeFieldsOnPostbacks(dataSource);
+  await ensureMarketZeroConvAlertsSchema(dataSource);
   return dataSource;
 };
 
@@ -810,6 +811,59 @@ async function ensureChargeFieldsOnPostbacks(ds) {
     }
   } catch (err) {
     console.warn('ensureChargeFieldsOnPostbacks:', err.message);
+  }
+}
+
+/** Market zero-conversion alert toggle + global alert_settings table. */
+async function ensureMarketZeroConvAlertsSchema(ds) {
+  const isPostgres = (ds.options.type || 'postgres') === 'postgres';
+  try {
+    if (isPostgres) {
+      await ds.query(`
+        ALTER TABLE "operators"
+        ADD COLUMN IF NOT EXISTS "zero_conv_alert_enabled" boolean NOT NULL DEFAULT false
+      `);
+      await ds.query(`
+        CREATE TABLE IF NOT EXISTS "alert_settings" (
+          "id" SERIAL PRIMARY KEY,
+          "user_id" int NOT NULL,
+          "channel" varchar(16) NOT NULL DEFAULT 'both',
+          "email_to" varchar(255) NULL,
+          "telegram_bot_token" varchar(255) NULL,
+          "telegram_chat_id" varchar(128) NULL,
+          "cooldown_minutes" int NOT NULL DEFAULT 60,
+          "created_at" timestamp NOT NULL DEFAULT now(),
+          "updated_at" timestamp NOT NULL DEFAULT now(),
+          CONSTRAINT "UQ_alert_settings_user_id" UNIQUE ("user_id")
+        )
+      `);
+    } else {
+      const rows = await ds.query(
+        `SELECT COUNT(*) AS cnt FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'operators' AND COLUMN_NAME = 'zero_conv_alert_enabled'`,
+      );
+      const cnt = Number(rows?.[0]?.cnt ?? rows?.[0]?.CNT ?? 0);
+      if (!cnt) {
+        await ds.query(
+          `ALTER TABLE \`operators\` ADD COLUMN \`zero_conv_alert_enabled\` tinyint(1) NOT NULL DEFAULT 0`,
+        );
+      }
+      await ds.query(`
+        CREATE TABLE IF NOT EXISTS \`alert_settings\` (
+          \`id\` int NOT NULL AUTO_INCREMENT,
+          \`user_id\` int NOT NULL,
+          \`channel\` varchar(16) NOT NULL DEFAULT 'both',
+          \`email_to\` varchar(255) NULL,
+          \`telegram_bot_token\` varchar(255) NULL,
+          \`telegram_chat_id\` varchar(128) NULL,
+          \`cooldown_minutes\` int NOT NULL DEFAULT 60,
+          PRIMARY KEY (\`id\`),
+          UNIQUE KEY \`UQ_alert_settings_user_id\` (\`user_id\`)
+        )
+      `);
+    }
+  } catch (err) {
+    console.warn('ensureMarketZeroConvAlertsSchema:', err.message);
   }
 }
 

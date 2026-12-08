@@ -46,6 +46,7 @@ export const createMarketsService = () => {
       operatorName: op.name,
       operatorCode: op.code,
       campaignCount: countMap.get(op.id) || 0,
+      zeroConvAlertEnabled: Boolean(op.zeroConvAlertEnabled),
     }));
   };
 
@@ -98,6 +99,7 @@ export const createMarketsService = () => {
       operatorName: operator.name,
       operatorCode: operator.code,
       campaignCount: 0,
+      zeroConvAlertEnabled: Boolean(operator.zeroConvAlertEnabled),
     };
   };
 
@@ -144,6 +146,23 @@ export const createMarketsService = () => {
       operatorName: operator.name,
       operatorCode: operator.code,
       campaignCount,
+      zeroConvAlertEnabled: Boolean(operator.zeroConvAlertEnabled),
+    };
+  };
+
+  const toggleMarketAlert = async (countryCode, operatorCode, enabled, userId) => {
+    const { country, operator } = await findMarketByCodes(
+      countryCode,
+      operatorCode,
+      userId,
+    );
+    operator.zeroConvAlertEnabled =
+      enabled !== undefined ? Boolean(enabled) : !Boolean(operator.zeroConvAlertEnabled);
+    await getOperatorRepo().save(operator);
+    return {
+      countryCode: country.code,
+      operatorCode: operator.code,
+      zeroConvAlertEnabled: Boolean(operator.zeroConvAlertEnabled),
     };
   };
 
@@ -232,6 +251,7 @@ export const createMarketsService = () => {
       operatorName: operator.name,
       operatorCode: operator.code,
       campaignCount,
+      zeroConvAlertEnabled: Boolean(operator.zeroConvAlertEnabled),
     };
   };
 
@@ -340,6 +360,7 @@ export const createMarketsService = () => {
     findMarketByCodes,
     getMarket,
     updateMarket,
+    toggleMarketAlert,
     listCampaignsForMarket,
     resolveOperatorForCreate,
     attachTrackingId,

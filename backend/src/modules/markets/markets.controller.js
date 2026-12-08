@@ -34,6 +34,18 @@ export const marketsController = {
     res.json(data);
   }),
 
+  toggleAlert: asyncHandler(async (req, res) => {
+    const { countryCode, operatorCode } = req.params;
+    const { enabled } = req.body || {};
+    const data = await marketsService.toggleMarketAlert(
+      countryCode,
+      operatorCode,
+      enabled,
+      req.user.id,
+    );
+    res.json(data);
+  }),
+
   listCampaigns: asyncHandler(async (req, res) => {
     const { countryCode, operatorCode } = req.params;
     const data = await marketsService.listCampaignsForMarket(

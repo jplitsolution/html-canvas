@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Search, Plus, ChevronRight, Globe, Pencil } from 'lucide-react'
+import { Search, Plus, ChevronRight, Globe, Pencil, Bell, Send } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import AppShell from '../components/ui/AppShell'
 import Button from '../components/ui/Button'
@@ -9,6 +9,7 @@ import EmptyState from '../components/ui/EmptyState'
 import Modal from '../components/common/Modal'
 import useStore from '../store/useStore'
 import * as marketsApi from '../services/api/markets'
+import * as alertsApi from '../services/api/alerts'
 
 function MarketFormFields({
   countryName,
@@ -221,6 +222,180 @@ function EditMarketModal({ isOpen, market, onClose, onUpdated }) {
   )
 }
 
+function AlertSettingsModal({ isOpen, onClose }) {
+  const [channel, setChannel] = useState('both')
+  const [emailTo, setEmailTo] = useState('')
+  const [telegramBotToken, setTelegramBotToken] = useState('')
+  const [telegramChatId, setTelegramChatId] = useState('')
+  const [cooldownMinutes, setCooldownMinutes] = useState(60)
+  const [fallbacks, setFallbacks] = useState({})
+  const [loading, setLoading] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [testing, setTesting] = useState(false)
+  const addToast = useStore((s) => s.addToast)
+
+  useEffect(() => {
+    if (!isOpen) return
+    let active = true
+    setLoading(true)
+    alertsApi
+      .getAlertSettings()
+      .then((data) => {
+        if (!active || !data) return
+        setChannel(data.channel || 'both')
+        setEmailTo(data.emailTo || '')
+        setTelegramBotToken(data.telegramBotToken || '')
+        setTelegramChatId(data.telegramChatId || '')
+        setCooldownMinutes(data.cooldownMinutes ?? 60)
+        setFallbacks(data.fallbacks || {})
+      })
+      .catch((err) => {
+        if (active) addToast(err.message || 'Failed to load alert settings', 'error')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [isOpen, addToast])
+
+  const handleSave = async () => {
+    setSaving(true)
+    try {
+      const updated = await alertsApi.updateAlertSettings({
+        channel,
+        emailTo: emailTo.trim(),
+        telegramBotToken: telegramBotToken.trim(),
+        telegramChatId: telegramChatId.trim(),
+        cooldownMinutes: Number(cooldownMinutes) || 60,
+      })
+      setFallbacks(updated.fallbacks || {})
+      addToast('Alert settings saved', 'success')
+      onClose()
+    } catch (err) {
+      addToast(err.message || 'Failed to save alert settings', 'error')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleTest = async () => {
+    setTesting(true)
+    try {
+      await alertsApi.sendTestAlert()
+      addToast('Test alert queued in Redis worker', 'success')
+    } catch (err) {
+      addToast(err.message || 'Failed to queue test alert', 'error')
+    } finally {
+      setTesting(false)
+    }
+  }
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} title="Global Zero-Conversion Alert Settings" size="md">
+      {loading ? (
+        <div className="py-8 text-center text-sm text-fg-muted">Loading settings...</div>
+      ) : (
+        <div className="space-y-4">
+          <p className="text-xs text-fg-muted">
+            Configure one Email and one Telegram destination for all enabled markets. Blank fields fall back to server <code>.env</code> values.
+          </p>
+
+          <div>
+            <label className="block text-sm font-medium text-fg mb-1.5">Delivery channel</label>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { value: 'both', label: 'Both' },
+                { value: 'telegram', label: 'Telegram' },
+                { value: 'email', label: 'Email' },
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setChannel(opt.value)}
+                  className={`px-3 py-2 rounded-md text-xs font-medium border transition-colors ${
+                    channel === opt.value
+                      ? 'bg-accent text-white border-accent'
+                      : 'bg-surface text-fg-muted border-border hover:text-fg'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-fg mb-1.5">
+              Alert Email {fallbacks.emailToConfigured && !emailTo ? '(using .env fallback)' : ''}
+            </label>
+            <Input
+              type="email"
+              value={emailTo}
+              onChange={(e) => setEmailTo(e.target.value)}
+              placeholder="alerts@example.com"
+            />
+            {!fallbacks.smtpConfigured && (channel === 'email' || channel === 'both') && (
+              <p className="text-xs text-amber-600 mt-1">
+                Configure <code>SMTP_HOST</code> / <code>SMTP_USER</code> / <code>SMTP_PASS</code> in backend <code>.env</code> to send emails.
+              </p>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-sm font-medium text-fg mb-1.5">
+                Telegram Bot Token {fallbacks.telegramConfigured && !telegramBotToken ? '(.env active)' : ''}
+              </label>
+              <Input
+                type="password"
+                value={telegramBotToken}
+                onChange={(e) => setTelegramBotToken(e.target.value)}
+                placeholder="123456:ABC..."
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-fg mb-1.5">Telegram Chat / Group ID</label>
+              <Input
+                value={telegramChatId}
+                onChange={(e) => setTelegramChatId(e.target.value)}
+                placeholder="-1001234567890"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-fg mb-1.5">Cooldown (minutes)</label>
+            <Input
+              type="number"
+              min={1}
+              max={1440}
+              value={cooldownMinutes}
+              onChange={(e) => setCooldownMinutes(e.target.value)}
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-3 pt-2 border-t border-border">
+            <Button variant="outline" size="sm" onClick={handleTest} disabled={testing || saving}>
+              <Send className="w-3.5 h-3.5" />
+              {testing ? 'Queueing...' : 'Send Test Alert'}
+            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={onClose} disabled={saving}>
+                Cancel
+              </Button>
+              <Button variant="primary" onClick={handleSave} disabled={saving}>
+                {saving ? 'Saving...' : 'Save settings'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </Modal>
+  )
+}
+
 function MarketsPage() {
   const navigate = useNavigate()
   const { isAuthenticated, loading: authLoading } = useAuth()
@@ -228,7 +403,9 @@ function MarketsPage() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [showCreate, setShowCreate] = useState(false)
+  const [showAlertSettings, setShowAlertSettings] = useState(false)
   const [editingMarket, setEditingMarket] = useState(null)
+  const [togglingKey, setTogglingKey] = useState(null)
   const addToast = useStore((s) => s.addToast)
 
   const loadMarkets = useCallback(async () => {
@@ -259,11 +436,49 @@ function MarketsPage() {
     )
   }, [markets, search])
 
+  const handleToggleAlert = async (e, market) => {
+    e.stopPropagation()
+    const key = `${market.countryCode}-${market.operatorCode}`
+    const nextEnabled = !market.zeroConvAlertEnabled
+    setTogglingKey(key)
+    setMarkets((prev) =>
+      prev.map((m) =>
+        m.countryCode === market.countryCode && m.operatorCode === market.operatorCode
+          ? { ...m, zeroConvAlertEnabled: nextEnabled }
+          : m,
+      ),
+    )
+    try {
+      await marketsApi.toggleMarketAlert(market.countryCode, market.operatorCode, nextEnabled)
+      addToast(
+        `Zero-conversion alerts ${nextEnabled ? 'enabled' : 'disabled'} for ${market.countryCode}-${market.operatorCode}`,
+        'success',
+      )
+    } catch (err) {
+      setMarkets((prev) =>
+        prev.map((m) =>
+          m.countryCode === market.countryCode && m.operatorCode === market.operatorCode
+            ? { ...m, zeroConvAlertEnabled: !nextEnabled }
+            : m,
+        ),
+      )
+      addToast(err.message || 'Failed to update alert toggle', 'error')
+    } finally {
+      setTogglingKey(null)
+    }
+  }
+
   const pageActions = isAuthenticated ? (
-    <Button variant="primary" size="sm" onClick={() => setShowCreate(true)}>
-      <Plus className="w-4 h-4" />
-      New market
-    </Button>
+    <div className="flex items-center gap-2">
+      <Button variant="outline" size="sm" onClick={() => setShowAlertSettings(true)}>
+        <Bell className="w-4 h-4" />
+        Alert Settings
+      </Button>
+      <Button variant="primary" size="sm" onClick={() => setShowCreate(true)}>
+        <Plus className="w-4 h-4" />
+        New market
+      </Button>
+    </div>
   ) : null
 
   if (authLoading) {
@@ -325,6 +540,7 @@ function MarketsPage() {
                   <th className="col-text">Operator</th>
                   <th className="col-text">Codes</th>
                   <th className="col-num">Campaigns</th>
+                  <th className="col-num">Alerts</th>
                   <th className="col-num w-20" />
                 </tr>
               </thead>
@@ -350,6 +566,25 @@ function MarketsPage() {
                       </code>
                     </td>
                     <td className="col-num text-fg-muted">{market.campaignCount}</td>
+                    <td className="col-num" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={Boolean(market.zeroConvAlertEnabled)}
+                        aria-label={`Toggle zero-conversion alerts for ${market.countryName} ${market.operatorName}`}
+                        disabled={togglingKey === `${market.countryCode}-${market.operatorCode}`}
+                        onClick={(e) => handleToggleAlert(e, market)}
+                        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none disabled:opacity-50 ${
+                          market.zeroConvAlertEnabled ? 'bg-accent' : 'bg-border'
+                        }`}
+                      >
+                        <span
+                          className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                            market.zeroConvAlertEnabled ? 'translate-x-4' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
+                    </td>
                     <td className="col-num">
                       <div className="inline-flex items-center gap-1">
                         <button
@@ -390,6 +625,11 @@ function MarketsPage() {
         market={editingMarket}
         onClose={() => setEditingMarket(null)}
         onUpdated={() => loadMarkets()}
+      />
+
+      <AlertSettingsModal
+        isOpen={showAlertSettings}
+        onClose={() => setShowAlertSettings(false)}
       />
     </AppShell>
   )

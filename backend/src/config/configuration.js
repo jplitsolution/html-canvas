@@ -88,4 +88,27 @@ export default () => ({
       process.env.ACCESS_LOG_DIR ||
       path.join(process.cwd(), 'logs', 'access'),
   },
+  // Global zero-conversion alert defaults (.env fallback when UI settings are blank).
+  alerts: {
+    channel: (process.env.ALERT_CHANNEL || 'both').toLowerCase(),
+    emailTo: (process.env.ALERT_EMAIL_TO || '').trim(),
+    telegramBotToken: (process.env.TELEGRAM_BOT_TOKEN || '').trim(),
+    telegramChatId: (process.env.TELEGRAM_CHAT_ID || '').trim(),
+    cooldownMinutes: Math.max(
+      1,
+      parseInt(process.env.ALERT_COOLDOWN_MINUTES || '60', 10) || 60,
+    ),
+    checkIntervalMinutes: Math.max(
+      1,
+      parseInt(process.env.ALERT_CHECK_INTERVAL_MINUTES || '15', 10) || 15,
+    ),
+    smtp: {
+      host: (process.env.SMTP_HOST || '').trim(),
+      port: parseInt(process.env.SMTP_PORT || '587', 10),
+      secure: String(process.env.SMTP_SECURE || 'false').toLowerCase() === 'true',
+      user: (process.env.SMTP_USER || '').trim(),
+      pass: process.env.SMTP_PASS || '',
+      from: (process.env.SMTP_FROM || process.env.SMTP_USER || '').trim(),
+    },
+  },
 });
