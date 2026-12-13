@@ -4,8 +4,13 @@ import {
   createDummyDcbHandlers,
   createRedisBackedCache,
 } from './dummy-dcb.js';
+import { createDummyAsiacellHandlers } from './dummy-asiacell.js';
 
 const dummyDcb = createDummyDcbHandlers({
+  cache: createRedisBackedCache(redisService),
+});
+
+const dummyAsiacell = createDummyAsiacellHandlers({
   cache: createRedisBackedCache(redisService),
 });
 
@@ -176,4 +181,10 @@ export const testController = {
   dummyDcbSubscriptions: dummyDcb.subscriptions,
   dummyDcbPincode: dummyDcb.pincode,
   dummyDcbConfirm: dummyDcb.confirm,
+
+  dummyAsiacellService: dummyAsiacell.getService,
+  dummyAsiacellGetJs: dummyAsiacell.getJs,
+  dummyAsiacellSendPin: dummyAsiacell.sendPin,
+  dummyAsiacellVerifyPin: dummyAsiacell.verifyPin,
+  dummyAsiacellInfo: dummyAsiacell.getSubscriberInfo,
 };

@@ -432,6 +432,7 @@ export function createGetPage(deps) {
 
     return {
       campaignId: campaign.id,
+      verificationMode: guardMode,
       visitId,
       pageType: resolvedPageType,
       entryPage,

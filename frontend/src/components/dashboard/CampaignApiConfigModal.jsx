@@ -23,6 +23,11 @@ import {
 import { downloadTextFile } from '../../utils/download'
 import { normalizeModeId } from '../flow/verificationModes'
 import { OrangeBfTab } from './api-config/flows/OrangeBfTab'
+import { AsiacellBeecellTab } from './api-config/flows/AsiacellBeecellTab'
+import {
+  DEFAULT_ASIACELL_BEECELL_CONFIG,
+  parseAsiacellBeecellConfig,
+} from './api-config/flows/asiacellBeecellConfig'
 import { OtpLimitMessages } from './api-config/common/OtpLimitMessages'
 
 const DEFAULT_ORANGE_BF_CONFIG = {
@@ -228,6 +233,12 @@ function CampaignApiConfigModal({ isOpen, onClose, campaignId, campaign }) {
   const mode = useMemo(() => normalizeModeId(campaign?.verificationMode), [campaign?.verificationMode])
 
   const availableTabs = useMemo(() => {
+    if (mode === 'ASIACELL_BEECELL') {
+      return [
+        { id: 'asiacell_beecell', label: 'Asiacell Beecell API' },
+        { id: 'billing', label: 'Checksub Rules' },
+      ]
+    }
     if (mode === 'ORANGE_BF') {
       return [
         { id: 'orange_bf', label: 'Orange BF API' },
@@ -280,6 +291,7 @@ function CampaignApiConfigModal({ isOpen, onClose, campaignId, campaign }) {
   const [heFields, setHeFields] = useState(EMPTY_HE_FIELDS)
   const [partnerConfig, setPartnerConfig] = useState(DEFAULT_PARTNER)
   const [orangeBfConfig, setOrangeBfConfig] = useState(DEFAULT_ORANGE_BF_CONFIG)
+  const [asiacellConfig, setAsiacellConfig] = useState(DEFAULT_ASIACELL_BEECELL_CONFIG)
   const [dcbConfig, setDcbConfig] = useState(() => parseDcbConfig(null))
   const [checksubConfig, setChecksubConfig] = useState(() => ({
     ...DEFAULT_CHECKSUB,
@@ -299,7 +311,12 @@ function CampaignApiConfigModal({ isOpen, onClose, campaignId, campaign }) {
     setTestPhone('')
     setTestOtp('')
 
-    const initialTab = mode === 'ORANGE_BF' ? 'orange_bf' : (availableTabs[0]?.id || 'billing')
+    const initialTab =
+      mode === 'ORANGE_BF'
+        ? 'orange_bf'
+        : mode === 'ASIACELL_BEECELL'
+          ? 'asiacell_beecell'
+          : (availableTabs[0]?.id || 'billing')
     setActiveTab(initialTab)
 
     loadCampaignApiConfig(campaignId)
@@ -322,6 +339,7 @@ function CampaignApiConfigModal({ isOpen, onClose, campaignId, campaign }) {
         })
         setChecksubConfig(parseChecksubConfig(config?.checksubConfigJson))
         setDcbConfig(parseDcbConfig(config?.dcbConfigJson || config?.dcb_config_json))
+        setAsiacellConfig(parseAsiacellBeecellConfig(config?.otpConfigJson))
         setHeFields({
           ...parsedHe,
           resolveUrl: config?.resolveMsisdnUrl || parsedHe.resolveUrl || '',
@@ -418,6 +436,7 @@ function CampaignApiConfigModal({ isOpen, onClose, campaignId, campaign }) {
     setSaving(true)
     try {
       const isOrangeBf = mode === 'ORANGE_BF'
+      const isAsiacell = mode === 'ASIACELL_BEECELL'
       const baseClean = (orangeBfConfig.baseUrl || 'http://103.153.58.55').replace(/\/$/, '')
       const heConfigJson = buildHeConfigJson(form.heProvider, heFields, form.resolveMsisdnUrl)
       const resolveMsisdnUrl =
@@ -447,7 +466,9 @@ function CampaignApiConfigModal({ isOpen, onClose, campaignId, campaign }) {
         successKey: isOrangeBf ? (orangeBfConfig.successKey || 'responseCode') : partnerConfig.successKey,
         successValue: isOrangeBf ? (orangeBfConfig.successValue || '0') : partnerConfig.successValue,
         otpConfigJson: JSON.stringify(
-          isOrangeBf
+          isAsiacell
+            ? parseAsiacellBeecellConfig(asiacellConfig)
+            : isOrangeBf
             ? {
                 ...orangeBfConfig,
                 sendUrl: finalSendUrl,
@@ -1158,7 +1179,12 @@ function CampaignApiConfigModal({ isOpen, onClose, campaignId, campaign }) {
             />
           )}
 
-          {activeTab === 'orange_bf' ? (
+          {activeTab === 'asiacell_beecell' ? (
+            <AsiacellBeecellTab
+              asiacellConfig={asiacellConfig}
+              setAsiacellConfig={setAsiacellConfig}
+            />
+          ) : activeTab === 'orange_bf' ? (
             <OrangeBfTab
               orangeBfConfig={orangeBfConfig}
               setOrangeBfConfig={setOrangeBfConfig}

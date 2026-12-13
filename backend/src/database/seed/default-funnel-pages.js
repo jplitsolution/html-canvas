@@ -2,6 +2,7 @@ import { CampaignPageType } from '../entities/campaign-page.entity.js';
 import {
   defaultPages,
   orangeBfPages,
+  asiacellBeecellPages,
   dcbPages,
   headerInjectionPages,
   otpOnlyPages,
@@ -13,6 +14,7 @@ import {
 export {
   defaultPages,
   orangeBfPages,
+  asiacellBeecellPages,
   dcbPages,
   headerInjectionPages,
   otpOnlyPages,
@@ -37,6 +39,9 @@ export function getDefaultFunnelPageData(pageType, options = {}) {
   // Separate dedicated defaults per flow
   if (mode === 'ORANGE_BF' && orangeBfPages[pageType]) {
     return pageRecord(orangeBfPages[pageType]);
+  }
+  if (mode === 'ASIACELL_BEECELL' && asiacellBeecellPages[pageType]) {
+    return pageRecord(asiacellBeecellPages[pageType]);
   }
   if (mode === 'UNIVERSE_DCB' && dcbPages[pageType]) {
     return pageRecord(dcbPages[pageType]);

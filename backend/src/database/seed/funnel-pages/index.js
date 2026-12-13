@@ -1,5 +1,6 @@
 export { defaultPages } from './classic.pages.js';
 export { orangeBfPages } from './orange-bf.pages.js';
+export { asiacellBeecellPages } from './asiacell-beecell.pages.js';
 export { dcbPages } from './universe-dcb.pages.js';
 export { headerInjectionPages } from './header-injection.pages.js';
 export { otpOnlyPages } from './otp-only.pages.js';

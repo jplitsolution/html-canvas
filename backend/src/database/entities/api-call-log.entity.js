@@ -35,6 +35,10 @@ export const ApiCallType = {
   ORANGE_BF_EXPOSE_SEND_IN: 'orange_bf_expose_send_in',
   ORANGE_BF_EXPOSE_VERIFY_IN: 'orange_bf_expose_verify_in',
   ORANGE_BF_EXPOSE_UNSUB_IN: 'orange_bf_expose_unsub_in',
+  ASIACELL_GET_JS: 'asiacell_get_js',
+  ASIACELL_SEND_PIN: 'asiacell_send_pin',
+  ASIACELL_VERIFY_PIN: 'asiacell_verify_pin',
+  ASIACELL_USER_INFO: 'asiacell_user_info',
   BILLING_CALLBACK: 'billing_callback',
   VENDOR_POSTBACK: 'vendor_postback',
 };

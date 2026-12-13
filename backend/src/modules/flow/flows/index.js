@@ -13,6 +13,7 @@ import OtpOnly from './OtpOnly.js';
 import Both from './Both.js';
 import UniverseDcb from './UniverseDcb.js';
 import OrangeBf from './OrangeBf.js';
+import AsiacellBeecell from './AsiacellBeecell.js';
 import None from './None.js';
 import CgHome from './CgHome.js';
 
@@ -22,6 +23,7 @@ export const FLOWS = {
   BOTH: Both,
   UNIVERSE_DCB: UniverseDcb,
   ORANGE_BF: OrangeBf,
+  ASIACELL_BEECELL: AsiacellBeecell,
   NONE: None,
   CG_HOME: CgHome,
 };

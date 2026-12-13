@@ -40,6 +40,12 @@ export const VERIFICATION_MODES = [
     isLocked: true,
   },
   {
+    id: 'ASIACELL_BEECELL',
+    label: 'Asiacell Iraq (Beecell)',
+    hint: 'Beecell Anti-Fraud JS + Send PIN + Verify PIN via Java gateway with live /info confirmation.',
+    pathHint: 'Get JS (run script) → HOME (number / Send PIN) → OTP (Verify PIN) → INPROGRESS (/info) → THANKYOU',
+  },
+  {
     id: 'NONE',
     label: 'None (null / CG redirect)',
     hint: 'No HE/OTP. If a CG URL is set → redirect there on landing with click_id.',
@@ -198,6 +204,28 @@ export const DEFAULT_FLOWS = {
       flowEdge('OTP', 'THANKYOU', 'OTP_VERIFIED'),
       flowEdge('OTP', 'BLOCKED', 'BLOCKED'),
       flowEdge('OTP', 'ERROR', 'ERROR'),
+    ],
+  },
+  ASIACELL_BEECELL: {
+    entryPage: 'HOME',
+    nodes: [
+      { id: 'HOME', pageType: 'HOME', position: { x: 160, y: 160 } },
+      { id: 'OTP', pageType: 'OTP', position: { x: 460, y: 160 } },
+      { id: 'INPROGRESS', pageType: 'INPROGRESS', position: { x: 760, y: 160 } },
+      { id: 'THANKYOU', pageType: 'THANKYOU', position: { x: 1040, y: 160 } },
+      { id: 'BLOCKED', pageType: 'BLOCKED', position: { x: 1040, y: 300 } },
+      { id: 'ERROR', pageType: 'ERROR', position: { x: 1040, y: 440 } },
+    ],
+    edges: [
+      flowEdge('HOME', 'OTP', 'PIN_REQUESTED'),
+      flowEdge('HOME', 'THANKYOU', 'ACTIVE_SUBSCRIBER'),
+      flowEdge('HOME', 'ERROR', 'ERROR'),
+      flowEdge('OTP', 'INPROGRESS', 'OTP_VERIFIED'),
+      flowEdge('OTP', 'THANKYOU', 'ACTIVATED'),
+      flowEdge('OTP', 'BLOCKED', 'BLOCKED'),
+      flowEdge('OTP', 'ERROR', 'ERROR'),
+      flowEdge('INPROGRESS', 'THANKYOU', 'ACTIVATED'),
+      flowEdge('INPROGRESS', 'ERROR', 'ERROR'),
     ],
   },
   NONE: {

@@ -114,6 +114,18 @@ export const createPostbackCallback = (deps) => {
     const incomingMsisdn = parseCallbackMsisdn(query);
     const clickId = parseCallbackClickId(query);
     const status = parseOperatorStatus(query);
+    const upperStatus = String(status || '').trim().toUpperCase();
+    if (
+      upperStatus === 'INACTIVE' ||
+      upperStatus === 'PARKING' ||
+      upperStatus === 'UNSUBSCRIBED'
+    ) {
+      return {
+        success: true,
+        skipped: true,
+        reason: `Non-active callback status (${upperStatus}) — conversion held ("confirm pe")`,
+      };
+    }
     const chargeAmount = parseCallbackField(query, 'chargeAmount', 'charge_amount');
     const chargeStatus = parseCallbackField(query, 'chargeStatus', 'charge_status');
 

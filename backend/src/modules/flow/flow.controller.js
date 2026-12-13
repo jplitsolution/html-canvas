@@ -1,4 +1,5 @@
 import { asyncHandler } from '../../common/middleware/asyncHandler.js';
+import { redisService } from '../../common/services/redis.service.js';
 import { flowService } from './flow.service.js';
 import { postbackService } from '../partners/postback.service.js';
 import { CampaignPageType } from '../../database/entities/campaign-page.entity.js';
@@ -12,6 +13,7 @@ import { universeDcbService } from './universe-dcb.service.js';
 import { universeDcbExposeService } from './universe-dcb-expose.service.js';
 import { orangeBfService } from './orange-bf.service.js';
 import { orangeBfExposeService } from './orange-bf-expose.service.js';
+import { asiacellBeecellService } from './asiacell-beecell.service.js';
 import { flowEngineService } from './flow-engine.service.js';
 import {
   decorateUniverseDcbDetectResponse,
@@ -429,8 +431,102 @@ export const flowController = {
     return orangeBfExposeService.handleUnsubscribe(req, res);
   }),
 
+  asiacellGetJs: asyncHandler(async (req, res) => {
+    const q = req.query || {};
+    try {
+      const data = await asiacellBeecellService.getJs({
+        campaignId: q.campaignId,
+        visitId: q.visitId,
+        req,
+      });
+      return res.json(data);
+    } catch (err) {
+      return res.status(err.statusCode || 502).json({
+        error: err.code || 'PROVIDER_UNAVAILABLE',
+        message: err.message,
+      });
+    }
+  }),
+
+  asiacellSendPin: asyncHandler(async (req, res) => {
+    const body = req.body || {};
+    try {
+      const data = await asiacellBeecellService.sendPin({
+        campaignId: body.campaignId,
+        visitId: body.visitId,
+        msisdn: body.msisdn,
+        trackerRequestId: body.trackerRequestId,
+        antiFrauduniqId: body.antiFrauduniqId,
+        req,
+      });
+      return res.json(data);
+    } catch (err) {
+      return res.status(err.statusCode || 502).json({
+        error: err.code || 'PROVIDER_UNAVAILABLE',
+        message: err.message,
+      });
+    }
+  }),
+
+  asiacellVerifyPin: asyncHandler(async (req, res) => {
+    const body = req.body || {};
+    try {
+      const data = await asiacellBeecellService.verifyPin({
+        campaignId: body.campaignId,
+        visitId: body.visitId,
+        msisdn: body.msisdn,
+        pin: body.pin,
+        pinRequestId: body.pinRequestId,
+        req,
+      });
+      return res.json(data);
+    } catch (err) {
+      return res.status(err.statusCode || 502).json({
+        error: err.code || 'PROVIDER_UNAVAILABLE',
+        message: err.message,
+      });
+    }
+  }),
+
+  asiacellInfo: asyncHandler(async (req, res) => {
+    const q = req.query || {};
+    try {
+      const data = await asiacellBeecellService.getSubscriberInfo({
+        campaignId: q.campaignId,
+        visitId: q.visitId,
+        msisdn: q.msisdn,
+        req,
+      });
+      return res.json(data);
+    } catch (err) {
+      return res.status(err.statusCode || 502).json({
+        error: err.code || 'PROVIDER_UNAVAILABLE',
+        message: err.message,
+      });
+    }
+  }),
+
   callback: asyncHandler(async (req, res) => {
-    const q = { ...(req.query || {}), ...(req.body || {}) };
+    const idempotencyKey = req.headers?.['idempotency-key']
+      ? String(req.headers['idempotency-key']).trim()
+      : '';
+    if (idempotencyKey) {
+      const acquired = await redisService
+        .setNx(`callback:idempotency:${idempotencyKey}`, '1', 86400 * 7)
+        .catch(() => true);
+      if (!acquired) {
+        return res.json({
+          success: true,
+          deduplicated: true,
+          idempotencyKey,
+        });
+      }
+    }
+    const q = {
+      ...(req.query || {}),
+      ...(req.body || {}),
+      ...(idempotencyKey ? { idempotencyKey } : {}),
+    };
     const data = await postbackService.processOperatorCallback(q);
     res.json(data);
   }),

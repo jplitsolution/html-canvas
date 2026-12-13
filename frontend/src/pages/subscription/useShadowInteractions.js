@@ -13,6 +13,7 @@ import {
 } from './flowHelpers'
 import { runPriorityChain } from './runPriorityChain'
 import { isDcbFlowContext, setupDcbBindings } from './setupDcbBindings'
+import { isAsiacellFlowContext, setupAsiacellBindings } from './setupAsiacellBindings'
 import { capturePhoneFromShadow, setupOtpBindings } from './setupOtpBindings'
 import { attachInputRestrictions } from '../../editor/utils/inputRestrictions'
 import { getSelectedPackFromShadow, mountPageInShadow, syncPackPicker, syncPhoneDisplay } from './shadowDom'
@@ -159,6 +160,12 @@ function useShadowInteractions({
     }
 
     const handleClick = async (event) => {
+      if (
+        isAsiacellFlowContext(pageDataRef.current) &&
+        event.target?.closest?.('[data-otp-action]')
+      ) {
+        return
+      }
       const hit = findActionTarget(event)
       if (!hit) return
 
@@ -417,7 +424,15 @@ function useShadowInteractions({
     }
 
     let flowCleanup = null
-    if (isDcbFlowContext(pageData)) {
+    if (isAsiacellFlowContext(pageData)) {
+      flowCleanup = setupAsiacellBindings(shadow, {
+        pageData,
+        loadPage,
+        setPhone,
+        phoneRef,
+        visitIdRef,
+      })
+    } else if (isDcbFlowContext(pageData)) {
       flowCleanup = setupDcbBindings(shadow, {
         pageData,
         cachePage,

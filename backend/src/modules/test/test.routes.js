@@ -17,4 +17,12 @@ router.post('/dcb/confirm', testController.dummyDcbConfirm);
 router.put('/dcb/confirmation', testController.dummyDcbConfirm);
 router.post('/dcb/confirmation', testController.dummyDcbConfirm);
 router.post('/dcb/proxy', testController.proxyDcbRequest);
+
+// Local Asiacell Iraq (Beecell Java Gateway) Mock Simulator
+router.get('/asiacell/api/v1/service', testController.dummyAsiacellService);
+router.get('/asiacell/api/v1/otp/js', testController.dummyAsiacellGetJs);
+router.post('/asiacell/api/v1/otp/send-pin', testController.dummyAsiacellSendPin);
+router.post('/asiacell/api/v1/otp/verify-pin', testController.dummyAsiacellVerifyPin);
+router.get('/asiacell/api/v1/subscribers/:msisdn/info', testController.dummyAsiacellInfo);
+
 export default router;

@@ -85,4 +85,10 @@ router.get('/orange-bf/otp/verify', publicRateLimit, flowController.orangeBfVeri
 router.post('/orange-bf/unsub', publicRateLimit, flowController.orangeBfUnsub);
 router.get('/orange-bf/unsub', publicRateLimit, flowController.orangeBfUnsub);
 
+// Asiacell Iraq (Beecell) Endpoints
+router.get('/asiacell/js', publicRateLimit, flowController.asiacellGetJs);
+router.post('/asiacell/send-pin', publicRateLimit, flowController.asiacellSendPin);
+router.post('/asiacell/verify-pin', publicRateLimit, flowController.asiacellVerifyPin);
+router.get('/asiacell/info', publicRateLimit, flowController.asiacellInfo);
+
 export default router;
