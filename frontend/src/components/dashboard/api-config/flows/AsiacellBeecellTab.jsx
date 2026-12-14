@@ -46,7 +46,15 @@ export function AsiacellBeecellTab({ asiacellConfig, setAsiacellConfig }) {
             type="button"
             variant="secondary"
             size="sm"
-            onClick={() => applyPreset('http://localhost:3000/api/test/asiacell')}
+            onClick={() =>
+              applyPreset(
+                `${
+                  typeof window !== 'undefined' && window.location.protocol === 'https:'
+                    ? window.location.origin
+                    : `http://${typeof window !== 'undefined' ? window.location.hostname : 'localhost'}:${3000}`
+                }/api/test/asiacell`,
+              )
+            }
           >
             Use Local Mock Simulator
           </Button>
