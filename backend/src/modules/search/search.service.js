@@ -262,11 +262,13 @@ export const createSearchService = () => {
     }
     if (params.from || params.to) {
       const { from, to } = resolveRangeBounds(params);
-      if (from) {
-        queryBuilder.andWhere('event.createdAt >= :from', { from });
+      const fromParam = toDbDateParam(from);
+      const toParam = toDbDateParam(to);
+      if (fromParam) {
+        queryBuilder.andWhere('event.createdAt >= :from', { from: fromParam });
       }
-      if (to) {
-        queryBuilder.andWhere('event.createdAt <= :to', { to });
+      if (toParam) {
+        queryBuilder.andWhere('event.createdAt <= :to', { to: toParam });
       }
     }
 
@@ -287,6 +289,18 @@ export const createSearchService = () => {
         }),
       );
     }
+  };
+
+  const toDbDateParam = (date) => {
+    if (!date) return date;
+    const d = date instanceof Date ? date : new Date(date);
+    if (Number.isNaN(d.getTime())) return date;
+    // node-postgres serializes Date using the OS local timezone, which Postgres strips
+    // when comparing against `timestamp without time zone` (stored in UTC).
+    if (getDataSource().options.type === 'postgres') {
+      return d.toISOString();
+    }
+    return d;
   };
 
   const applyVisitFilters = (queryBuilder, params) => {
@@ -323,21 +337,25 @@ export const createSearchService = () => {
     }
     if (params.from || params.to) {
       const { from, to } = resolveRangeBounds(params);
-      if (from) queryBuilder.andWhere('visit.updatedAt >= :from', { from });
-      if (to) queryBuilder.andWhere('visit.updatedAt <= :to', { to });
+      const fromParam = toDbDateParam(from);
+      const toParam = toDbDateParam(to);
+      if (fromParam) queryBuilder.andWhere('visit.updatedAt >= :from', { from: fromParam });
+      if (toParam) queryBuilder.andWhere('visit.updatedAt <= :to', { to: toParam });
     }
     if (params.eventType) {
       const evConds = ['ve.visit_id = visit.id', 've.event_type = :eventType'];
       const evParams = { eventType: params.eventType };
       if (params.from || params.to) {
         const { from, to } = resolveRangeBounds(params);
-        if (from) {
+        const fromParam = toDbDateParam(from);
+        const toParam = toDbDateParam(to);
+        if (fromParam) {
           evConds.push('ve.created_at >= :evFrom');
-          evParams.evFrom = from;
+          evParams.evFrom = fromParam;
         }
-        if (to) {
+        if (toParam) {
           evConds.push('ve.created_at <= :evTo');
-          evParams.evTo = to;
+          evParams.evTo = toParam;
         }
       }
       queryBuilder.andWhere(
@@ -904,36 +922,52 @@ export const createSearchService = () => {
       }
     };
 
-    const rows = visits.map((visit) => {
-      const eventType = lastEventByVisit.get(visit.id) || '';
-      const eventCount = eventCountByVisit.get(visit.id) || 0;
-      const campaignName = campaignMap.get(visit.campaignId) || (visit.campaignId ? `Campaign #${visit.campaignId}` : '');
-      const vendorName = vendorMap.get(visit.vendorId) || visit.vidRaw || '';
-      const localTime = formatLocalTime(visit.updatedAt || visit.createdAt);
-      const utcTime = (visit.updatedAt || visit.createdAt)?.toISOString?.() || '';
+    const fromYmd = /^\d{4}-\d{2}-\d{2}$/.test(String(params.from || '').trim())
+      ? String(params.from).trim()
+      : null;
+    const toYmd = /^\d{4}-\d{2}-\d{2}$/.test(String(params.to || '').trim())
+      ? String(params.to).trim()
+      : null;
 
-      return {
-        visitId: visit.id,
-        clickId: visit.clickId || '',
-        rcid: visit.rcid || '',
-        localTime,
-        utcTime,
-        campaignId: visit.campaignId || '',
-        campaignName,
-        country: visit.country || '',
-        operator: visit.operator || '',
-        vendorId: visit.vendorId || '',
-        vendorName,
-        campid: visit.campid || '',
-        trackingCampid: visit.trackingCampid || '',
-        phone: visit.phone || '',
-        lastEvent: eventType,
-        eventCount,
-        status: visit.visitStatus || '',
-        ip: visit.ipAddress || '',
-        userAgent: visit.userAgent || '',
-      };
-    });
+    const rows = visits
+      .map((visit) => {
+        const eventType = lastEventByVisit.get(visit.id) || '';
+        const eventCount = eventCountByVisit.get(visit.id) || 0;
+        const campaignName = campaignMap.get(visit.campaignId) || (visit.campaignId ? `Campaign #${visit.campaignId}` : '');
+        const vendorName = vendorMap.get(visit.vendorId) || visit.vidRaw || '';
+        const localTime = formatLocalTime(visit.updatedAt || visit.createdAt);
+        const utcTime = (visit.updatedAt || visit.createdAt)?.toISOString?.() || '';
+
+        return {
+          visitId: visit.id,
+          clickId: visit.clickId || '',
+          rcid: visit.rcid || '',
+          localTime,
+          utcTime,
+          campaignId: visit.campaignId || '',
+          campaignName,
+          country: visit.country || '',
+          operator: visit.operator || '',
+          vendorId: visit.vendorId || '',
+          vendorName,
+          campid: visit.campid || '',
+          trackingCampid: visit.trackingCampid || '',
+          phone: visit.phone || '',
+          lastEvent: eventType,
+          eventCount,
+          status: visit.visitStatus || '',
+          ip: visit.ipAddress || '',
+          userAgent: visit.userAgent || '',
+        };
+      })
+      .filter((row) => {
+        if (!fromYmd && !toYmd) return true;
+        const localDate = String(row.localTime || '').slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(localDate)) return true;
+        if (fromYmd && localDate < fromYmd) return false;
+        if (toYmd && localDate > toYmd) return false;
+        return true;
+      });
 
     const timestampStr = new Date().toISOString().replace(/[:.]/g, '-');
     const filenameBase = `campaign-logs-${Array.isArray(params.campaignId) ? 'all' : params.campaignId || 'all'}-${timestampStr}`;

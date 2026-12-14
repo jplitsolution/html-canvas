@@ -873,6 +873,16 @@ function CampaignLogsPage() {
 
   const handleExport = useCallback(async (format = 'csv') => {
     if (!selectedId || exportingFormat) return
+    if (datePreset === 'custom') {
+      if (!filters.from || !filters.to) {
+        addToast('Please select both From Date and To Date before exporting', 'error')
+        return
+      }
+      if (filters.from > filters.to) {
+        addToast('From Date cannot be after To Date', 'error')
+        return
+      }
+    }
     setExportingFormat(format)
     try {
       const exportParams = { ...filters, timezone, view: 'sessions' }
@@ -1195,13 +1205,29 @@ function CampaignLogsPage() {
   const updateFilter = (key, value) => {
     setPage(1)
     if (key === 'from' || key === 'to') setDatePreset('custom')
-    setFilters((f) => ({ ...f, [key]: value }))
+    setFilters((f) => {
+      const next = { ...f, [key]: value }
+      if (key === 'from' && value && next.to && value > next.to) {
+        next.to = value
+      } else if (key === 'to' && value && next.from && value < next.from) {
+        next.from = value
+      }
+      return next
+    })
   }
 
   const applyDatePreset = (preset) => {
     setDatePreset(preset)
     setPage(1)
-    if (preset === 'custom') return
+    if (preset === 'custom') {
+      const todayRange = getDateRangeForPreset('today', timezone)
+      setFilters((f) => ({
+        ...f,
+        from: f.from || todayRange.from,
+        to: f.to || todayRange.to,
+      }))
+      return
+    }
     const range = getDateRangeForPreset(preset, timezone)
     setFilters((f) => ({ ...f, from: range.from, to: range.to }))
   }
@@ -1302,7 +1328,7 @@ function CampaignLogsPage() {
                 Showing all time · daily
                 {timezone === 'Asia/Kolkata' || timezone === 'Asia/Calcutta' ? ' · IST' : timezone ? ` · ${timezone}` : ''}
               </p>
-            ) : datePreset !== 'custom' && filters.from && filters.to ? (
+            ) : filters.from && filters.to ? (
               <p className="mt-2 text-[11px] text-gray-400 font-medium">
                 Showing {formatChartLabel(filters.from)} → {formatChartLabel(filters.to)}
                 {isHourly ? ' · hourly' : ' · daily'}
@@ -1421,6 +1447,7 @@ function CampaignLogsPage() {
                       type="date"
                       className="w-full text-sm border border-gray-200 rounded-xl pl-9 pr-3 py-2 bg-gray-50/40 text-gray-800 font-medium focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all duration-200"
                       value={filters.from}
+                      max={filters.to || undefined}
                       onChange={(e) => updateFilter('from', e.target.value)}
                     />
                     <Calendar className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1433,6 +1460,7 @@ function CampaignLogsPage() {
                       type="date"
                       className="w-full text-sm border border-gray-200 rounded-xl pl-9 pr-3 py-2 bg-gray-50/40 text-gray-800 font-medium focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all duration-200"
                       value={filters.to}
+                      min={filters.from || undefined}
                       onChange={(e) => updateFilter('to', e.target.value)}
                     />
                     <Calendar className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
