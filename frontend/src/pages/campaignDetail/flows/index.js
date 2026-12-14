@@ -11,6 +11,7 @@ import OtpOnly from './OtpOnly'
 import Both from './Both'
 import UniverseDcb from './UniverseDcb'
 import OrangeBf from './OrangeBf'
+import AsiacellBeecell from './AsiacellBeecell'
 import None from './None'
 import CgHome from './CgHome'
 
@@ -20,6 +21,7 @@ const FLOWS = {
   BOTH: Both,
   UNIVERSE_DCB: UniverseDcb,
   ORANGE_BF: OrangeBf,
+  ASIACELL_BEECELL: AsiacellBeecell,
   NONE: None,
   CG_HOME: CgHome,
 }

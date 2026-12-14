@@ -54,7 +54,11 @@ function CampaignFlowSummary({ campaign, onSaveMode }) {
     }
     return buildDefaultFlow(draftMode, {
       entryPage:
-        draftMode === 'OTP_ONLY' || draftMode === 'UNIVERSE_DCB' ? draftEntry : 'HOME',
+        draftMode === 'OTP_ONLY' ||
+        draftMode === 'UNIVERSE_DCB' ||
+        draftMode === 'ASIACELL_BEECELL'
+          ? draftEntry
+          : 'HOME',
       afterIdentity: isApiExposeEntry(draftEntry) ? 'HOME' : draftAfterIdentity,
     })
   }, [
@@ -77,7 +81,9 @@ function CampaignFlowSummary({ campaign, onSaveMode }) {
 
   const dirty =
     draftMode !== currentMode ||
-    ((draftMode === 'OTP_ONLY' || draftMode === 'UNIVERSE_DCB') &&
+    ((draftMode === 'OTP_ONLY' ||
+      draftMode === 'UNIVERSE_DCB' ||
+      draftMode === 'ASIACELL_BEECELL') &&
       draftEntry !== savedEntry) ||
     (!isApiExposeEntry(draftEntry) &&
       draftMode !== 'NONE' &&
@@ -118,7 +124,9 @@ function CampaignFlowSummary({ campaign, onSaveMode }) {
       const flowConfig = {
         ...buildDefaultFlow(draftMode, {
           entryPage:
-            draftMode === 'OTP_ONLY' || draftMode === 'UNIVERSE_DCB'
+            draftMode === 'OTP_ONLY' ||
+            draftMode === 'UNIVERSE_DCB' ||
+            draftMode === 'ASIACELL_BEECELL'
               ? draftEntry
               : 'HOME',
           afterIdentity: isApiExposeEntry(draftEntry) ? 'HOME' : draftAfterIdentity,
@@ -142,7 +150,10 @@ function CampaignFlowSummary({ campaign, onSaveMode }) {
   const showOtpApiExposeDocs = draftMode === 'OTP_ONLY' && isApiExposeEntry(draftEntry)
   const showDcbApiExposeDocs =
     draftMode === 'UNIVERSE_DCB' && isApiExposeEntry(draftEntry)
-  const showApiExposeDocs = showOtpApiExposeDocs || showDcbApiExposeDocs
+  const showAsiacellApiExposeDocs =
+    draftMode === 'ASIACELL_BEECELL' && isApiExposeEntry(draftEntry)
+  const showApiExposeDocs =
+    showOtpApiExposeDocs || showDcbApiExposeDocs || showAsiacellApiExposeDocs
 
   return (
     <div className="surface-card overflow-hidden">
@@ -347,14 +358,16 @@ function CampaignFlowSummary({ campaign, onSaveMode }) {
           </>
         )}
 
-        {draftMode === 'UNIVERSE_DCB' && (
+        {(draftMode === 'UNIVERSE_DCB' || draftMode === 'ASIACELL_BEECELL') && (
           <>
             <div>
               <p className="text-xs font-medium text-fg mb-2">Delivery</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setDraftEntry('OTP')}
+                  onClick={() =>
+                    setDraftEntry(draftMode === 'ASIACELL_BEECELL' ? 'HOME' : 'OTP')
+                  }
                   className={`text-left rounded-lg border px-3.5 py-3 transition-colors ${
                     !isApiExposeEntry(draftEntry)
                       ? 'border-accent bg-accent-muted/40 ring-1 ring-accent/30'
@@ -363,7 +376,9 @@ function CampaignFlowSummary({ campaign, onSaveMode }) {
                 >
                   <p className="text-sm font-semibold text-fg">WAP funnel</p>
                   <p className="text-[11px] text-fg-muted mt-1 leading-snug">
-                    Full pages: number → pack → PIN → activation poll.
+                    {draftMode === 'ASIACELL_BEECELL'
+                      ? 'Full pages: Get JS → number → Send PIN → Verify PIN → /info.'
+                      : 'Full pages: number → pack → PIN → activation poll.'}
                   </p>
                 </button>
                 <button
@@ -377,15 +392,19 @@ function CampaignFlowSummary({ campaign, onSaveMode }) {
                 >
                   <p className="text-sm font-semibold text-fg">API expose</p>
                   <p className="text-[11px] text-fg-muted mt-1 leading-snug">
-                    No pages — vendor billing PIN request / confirm / status APIs.
+                    {draftMode === 'ASIACELL_BEECELL'
+                      ? 'No pages — vendor calls js / send-pin / verify-pin / info APIs.'
+                      : 'No pages — vendor billing PIN request / confirm / status APIs.'}
                   </p>
                 </button>
               </div>
             </div>
 
-            {showDcbApiExposeDocs && (
+            {(showDcbApiExposeDocs || showAsiacellApiExposeDocs) && (
               <p className="text-[11px] text-fg-muted">
-                Vendor billing PIN APIs are in the Vendors tab.
+                {draftMode === 'ASIACELL_BEECELL'
+                  ? 'Vendor Asiacell Beecell APIs are in the Vendors tab.'
+                  : 'Vendor billing PIN APIs are in the Vendors tab.'}
               </p>
             )}
           </>

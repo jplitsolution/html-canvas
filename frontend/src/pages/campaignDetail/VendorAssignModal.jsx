@@ -21,6 +21,7 @@ import AllowedCallbackStatusesField, {
 import { buildTrackingUrl } from '../../services/api/partners'
 import { buildOtpExposeApiGuide, buildOtpExposeMarkdownGuide, clampPayoutPercent } from '../../services/api/otp'
 import { buildDcbExposeApiGuide, buildDcbExposeMarkdownGuide, buildDcbExposeUrls } from '../../services/api/dcbExpose'
+import { buildAsiacellExposeMarkdownGuide } from '../../services/api/asiacellExpose'
 import { buildOrangeBfExposeMarkdownGuide } from './flows/OrangeBf'
 import { downloadTextFile } from '../../utils/download'
 import useStore from '../../store/useStore'
@@ -70,6 +71,9 @@ export default function VendorAssignModal({
     } else if (kind === 'orange-bf') {
       prefix = 'orange-bf-api-guide'
       payload = buildOrangeBfExposeMarkdownGuide({ origin, campaign, vendor, vendorId })
+    } else if (kind === 'asiacell') {
+      prefix = 'asiacell-api-guide'
+      payload = buildAsiacellExposeMarkdownGuide({ origin, campaign, vendor, vendorId })
     } else {
       prefix = 'otp-api-guide'
       payload = buildOtpExposeMarkdownGuide({ origin, campaign, vendor, vendorId })

@@ -70,6 +70,18 @@ const loadCampaignAndConfig = async ({ campaignId, visitId } = {}) => {
   const config = {
     baseUrl: parsed.baseUrl || ASIACELL_DEFAULTS.baseUrl,
     serviceId: parsed.serviceId || ASIACELL_DEFAULTS.serviceId,
+    jsMethod: parsed.jsMethod || ASIACELL_DEFAULTS.jsMethod,
+    jsPath: parsed.jsPath || ASIACELL_DEFAULTS.jsPath,
+    sendPinMethod: parsed.sendPinMethod || ASIACELL_DEFAULTS.sendPinMethod,
+    sendPinPath: parsed.sendPinPath || ASIACELL_DEFAULTS.sendPinPath,
+    sendPinBody: parsed.sendPinBody || ASIACELL_DEFAULTS.sendPinBody,
+    verifyPinMethod: parsed.verifyPinMethod || ASIACELL_DEFAULTS.verifyPinMethod,
+    verifyPinPath: parsed.verifyPinPath || ASIACELL_DEFAULTS.verifyPinPath,
+    verifyPinBody: parsed.verifyPinBody || ASIACELL_DEFAULTS.verifyPinBody,
+    infoMethod: parsed.infoMethod || ASIACELL_DEFAULTS.infoMethod,
+    infoPath: parsed.infoPath || ASIACELL_DEFAULTS.infoPath,
+    successKey: parsed.successKey ?? ASIACELL_DEFAULTS.successKey,
+    successValue: parsed.successValue ?? ASIACELL_DEFAULTS.successValue,
     timeoutMs: Math.max(
       15000,
       Number(parsed.timeoutMs) || ASIACELL_DEFAULTS.timeoutMs,

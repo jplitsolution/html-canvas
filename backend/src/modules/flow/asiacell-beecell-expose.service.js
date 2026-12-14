@@ -1,0 +1,643 @@
+import { randomUUID } from 'node:crypto';
+import { getRepository } from '../../database/index.js';
+import { ApiConfig } from '../../database/entities/api-config.entity.js';
+import { ApiCallType } from '../../database/entities/api-call-log.entity.js';
+import { Campaign } from '../../database/entities/campaign.entity.js';
+import { CampaignTracking } from '../../database/entities/campaign-tracking.entity.js';
+import { Vendor } from '../../database/entities/vendor.entity.js';
+import { Visit, VisitStatus } from '../../database/entities/visit.entity.js';
+import { redisService } from '../../common/services/redis.service.js';
+import { cappingService } from '../campaigns/capping.service.js';
+import { HELD_OTP_MESSAGE } from '../otp/helpers/payout.js';
+import { resolveApprovalHold } from '../otp/helpers/approval-control.js';
+import { queueExposeConversionPostback } from '../partners/helpers/expose-postback.js';
+import { postbackService } from '../partners/postback.service.js';
+import { apiCallLogService } from './api-call-log.service.js';
+import {
+  asiacellBeecellProvider,
+  ASIACELL_DEFAULTS,
+} from './asiacell-beecell.provider.js';
+import { extractClientIp } from './asiacell-beecell.service.js';
+import { flowEngineService } from './flow-engine.service.js';
+
+const httpError = (message, statusCode, code) => {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  err.code = code;
+  return err;
+};
+
+const safeParseJson = (raw) => {
+  if (!raw) return {};
+  if (typeof raw === 'object') return raw;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return {};
+  }
+};
+
+const cleanPhone = (value) => String(value || '').replace(/\D/g, '');
+
+const pickInput = (req, ...keys) => {
+  for (const key of keys) {
+    const val = req?.body?.[key] ?? req?.query?.[key];
+    if (val !== undefined && val !== null && val !== '') {
+      return val;
+    }
+  }
+  return undefined;
+};
+
+export const createAsiacellBeecellExposeService = ({
+  provider = asiacellBeecellProvider,
+  callLogger = apiCallLogService,
+  repoFactory = getRepository,
+  capping = cappingService,
+  approvalResolver = resolveApprovalHold,
+  postbackQueuer = queueExposeConversionPostback,
+  postback = postbackService,
+  redis = redisService,
+} = {}) => {
+  const safeLog = async (payload) => {
+    try {
+      await callLogger.logCall(payload);
+    } catch (err) {
+      console.warn('[AsiacellExpose] Failed to write api_call_log:', err?.message);
+    }
+  };
+
+  const assertAsiacellApiExpose = (campaign) => {
+    if (!campaign) {
+      throw httpError('Campaign not found', 404, 'CAMPAIGN_NOT_FOUND');
+    }
+    const mode = flowEngineService.normalizeMode(campaign.verificationMode);
+    const flowConfig = flowEngineService.parseFlowConfig(campaign.flowConfig);
+    if (mode !== 'ASIACELL_BEECELL' || !flowEngineService.isApiExposeFlow(flowConfig)) {
+      throw httpError(
+        'This campaign does not expose Asiacell Beecell APIs. Set Asiacell Iraq (Beecell) → API expose in Subscription flow.',
+        400,
+        'ASIACELL_EXPOSE_REQUIRED',
+      );
+    }
+    if (!campaign.active) {
+      throw httpError('This offer is not available', 403, 'CAMPAIGN_INACTIVE');
+    }
+  };
+
+  const resolveAssignedVendor = async (campaign, vendorRaw, req) => {
+    const ref = String(vendorRaw || '').trim();
+    if (!ref) {
+      throw httpError(
+        `vendorId is required. Use /api/flow/asiacell/${campaign.id}/{vendorId}/js`,
+        400,
+        'VENDOR_REQUIRED',
+      );
+    }
+
+    const vendorRepo = repoFactory(Vendor);
+    let vendor = null;
+    if (/^\d+$/.test(ref)) {
+      vendor = await vendorRepo.findOne({ where: { id: Number(ref) } });
+    }
+    if (!vendor) {
+      vendor = await vendorRepo.findOne({
+        where: { code: ref, userId: campaign.userId },
+      });
+    }
+    if (!vendor) {
+      throw httpError('Vendor not found', 404, 'VENDOR_NOT_FOUND');
+    }
+
+    const apiKey =
+      req?.headers?.['x-api-key'] || req?.query?.apiKey || req?.body?.apiKey;
+    if (apiKey && vendor.apiKey && String(apiKey).trim() !== vendor.apiKey) {
+      throw httpError('Invalid Vendor API key', 401, 'INVALID_API_KEY');
+    }
+
+    const tracking = await repoFactory(CampaignTracking).findOne({
+      where: { campaignId: campaign.id, vendorId: vendor.id, active: true },
+    });
+    if (!tracking) {
+      throw httpError(
+        'Vendor is not assigned to this campaign',
+        403,
+        'VENDOR_NOT_ASSIGNED',
+      );
+    }
+
+    return { vendor, tracking };
+  };
+
+  const loadConfig = async (campaignId) => {
+    const apiConfig = await repoFactory(ApiConfig).findOne({
+      where: { campaignId },
+    });
+    const parsed = safeParseJson(apiConfig?.otpConfigJson);
+    return {
+      baseUrl: parsed.baseUrl || ASIACELL_DEFAULTS.baseUrl,
+      serviceId: parsed.serviceId || ASIACELL_DEFAULTS.serviceId,
+      jsMethod: parsed.jsMethod || ASIACELL_DEFAULTS.jsMethod,
+      jsPath: parsed.jsPath || ASIACELL_DEFAULTS.jsPath,
+      sendPinMethod: parsed.sendPinMethod || ASIACELL_DEFAULTS.sendPinMethod,
+      sendPinPath: parsed.sendPinPath || ASIACELL_DEFAULTS.sendPinPath,
+      sendPinBody: parsed.sendPinBody || ASIACELL_DEFAULTS.sendPinBody,
+      verifyPinMethod: parsed.verifyPinMethod || ASIACELL_DEFAULTS.verifyPinMethod,
+      verifyPinPath: parsed.verifyPinPath || ASIACELL_DEFAULTS.verifyPinPath,
+      verifyPinBody: parsed.verifyPinBody || ASIACELL_DEFAULTS.verifyPinBody,
+      infoMethod: parsed.infoMethod || ASIACELL_DEFAULTS.infoMethod,
+      infoPath: parsed.infoPath || ASIACELL_DEFAULTS.infoPath,
+      successKey: parsed.successKey ?? ASIACELL_DEFAULTS.successKey,
+      successValue: parsed.successValue ?? ASIACELL_DEFAULTS.successValue,
+      timeoutMs: Math.max(
+        15000,
+        Number(parsed.timeoutMs) || ASIACELL_DEFAULTS.timeoutMs,
+      ),
+    };
+  };
+
+  const resolveContext = async (req) => {
+    const campaignRaw = req?.params?.campaignId || pickInput(req, 'campaignId', 'campid');
+    const campaignId = Number(campaignRaw);
+    if (!Number.isFinite(campaignId) || campaignId <= 0) {
+      throw httpError('Valid campaignId is required', 400, 'CAMPAIGN_ID_REQUIRED');
+    }
+
+    const campaign = await repoFactory(Campaign).findOne({
+      where: { id: campaignId },
+    });
+    assertAsiacellApiExpose(campaign);
+
+    const vendorRaw = req?.params?.vendorId || pickInput(req, 'vendorId', 'vid');
+    const { vendor, tracking } = await resolveAssignedVendor(campaign, vendorRaw, req);
+    const config = await loadConfig(campaign.id);
+
+    return {
+      campaign,
+      vendor,
+      tracking,
+      config,
+      clientIp: extractClientIp(req),
+      requestId: req?.headers?.['x-request-id'] || randomUUID(),
+    };
+  };
+
+  const ensureExposeVisit = async ({
+    campaign,
+    vendor,
+    tracking,
+    msisdn,
+    clientIp,
+    req,
+  }) => {
+    const visitRepo = repoFactory(Visit);
+    const existingVisitId = pickInput(req, 'visitId');
+    if (existingVisitId) {
+      const existing = await visitRepo.findOne({
+        where: { id: Number(existingVisitId), campaignId: campaign.id },
+      });
+      if (existing) return existing;
+    }
+
+    const clickId = String(pickInput(req, 'click_id', 'clickId', 'tid') || '').trim();
+    const rcid = String(pickInput(req, 'rcid') || clickId || '').trim();
+    const campid = String(pickInput(req, 'campid') || campaign.id).trim();
+
+    if (clickId) {
+      const byClick = await visitRepo.findOne({
+        where: { campaignId: campaign.id, vendorId: vendor.id, clickId },
+        order: { id: 'DESC' },
+      });
+      if (byClick) {
+        if (msisdn && !byClick.phone) {
+          await visitRepo.update({ id: byClick.id }, { phone: msisdn });
+          byClick.phone = msisdn;
+        }
+        return byClick;
+      }
+    }
+
+    const visit = visitRepo.create({
+      campaignId: campaign.id,
+      vendorId: vendor.id,
+      phone: msisdn || null,
+      clickId: clickId || null,
+      rcid: rcid || null,
+      campid: campid || null,
+      trackingCampid: tracking?.trackingId || campaign.trackingId || null,
+      ipAddress: clientIp || null,
+      visitStatus: VisitStatus.PENDING,
+    });
+    const saved = await visitRepo.save(visit);
+
+    await capping
+      .incrementCampaignClickCount(campaign.id, campaign.cappingInterval, vendor.id)
+      .catch(() => {});
+
+    return saved;
+  };
+
+  const findLatestVisit = async ({ campaign, vendor, msisdn, req }) => {
+    const visitRepo = repoFactory(Visit);
+    const existingVisitId = pickInput(req, 'visitId');
+    if (existingVisitId) {
+      const byId = await visitRepo.findOne({
+        where: { id: Number(existingVisitId), campaignId: campaign.id },
+      });
+      if (byId) return byId;
+    }
+
+    const clickId = String(pickInput(req, 'click_id', 'clickId', 'tid') || '').trim();
+    if (clickId) {
+      const byClick = await visitRepo.findOne({
+        where: { campaignId: campaign.id, vendorId: vendor.id, clickId },
+        order: { id: 'DESC' },
+      });
+      if (byClick) return byClick;
+    }
+
+    if (msisdn) {
+      const byPhone = await visitRepo.findOne({
+        where: { campaignId: campaign.id, vendorId: vendor.id, phone: msisdn },
+        order: { id: 'DESC' },
+      });
+      if (byPhone) return byPhone;
+    }
+
+    return null;
+  };
+
+  return {
+    async handleGetJs(req, res) {
+      try {
+        const { campaign, vendor, config, clientIp, requestId } =
+          await resolveContext(req);
+
+        const result = await provider.getJs(config, { clientIp, requestId });
+
+        await safeLog({
+          campaignId: campaign.id,
+          vendorId: vendor.id,
+          callType: ApiCallType.ASIACELL_EXPOSE_JS_IN,
+          requestUrl: req.originalUrl || `${config.baseUrl}/api/v1/otp/js`,
+          requestBody: { clientIp, requestId, vendorId: vendor.id },
+          responseStatus: result.status,
+          responseBody: {
+            success: result.success,
+            trackerCode: result.trackerCode,
+            trackerRequestId: result.trackerRequestId,
+            hasScript: Boolean(result.script),
+          },
+          success: result.success,
+          latencyMs: result.latencyMs,
+        });
+
+        return res.status(200).json({
+          success: result.success,
+          trackerCode: result.trackerCode,
+          trackerRequestId: result.trackerRequestId,
+          antiFrauduniqId: result.antiFrauduniqId,
+          script: result.script,
+        });
+      } catch (err) {
+        return res.status(err.statusCode || 502).json({
+          success: false,
+          error: err.code || 'PROVIDER_UNAVAILABLE',
+          message: err.message,
+        });
+      }
+    },
+
+    async handleSendPin(req, res) {
+      let ctx;
+      try {
+        ctx = await resolveContext(req);
+        const msisdn = cleanPhone(pickInput(req, 'msisdn', 'phone'));
+        const trackerRequestId = String(
+          pickInput(req, 'trackerRequestId') || '',
+        ).trim();
+        // Preserve raw antiFrauduniqId — NEVER trim spaces
+        const rawAntiFraud =
+          req?.body?.antiFrauduniqId ?? req?.query?.antiFrauduniqId;
+        const antiFrauduniqId =
+          rawAntiFraud === undefined || rawAntiFraud === null
+            ? ''
+            : String(rawAntiFraud);
+
+        if (!msisdn) {
+          throw httpError('msisdn is required', 400, 'MSISDN_REQUIRED');
+        }
+        if (!trackerRequestId || !antiFrauduniqId) {
+          throw httpError(
+            'trackerRequestId and antiFrauduniqId are required',
+            400,
+            'VALIDATION_FAILED',
+          );
+        }
+
+        const capCheck = await capping
+          .evaluateCapping(ctx.campaign, { vendorId: ctx.vendor.id })
+          .catch(() => ({ allowed: true }));
+        if (capCheck && capCheck.allowed === false) {
+          throw httpError(
+            capCheck.reason || 'Campaign cap reached',
+            429,
+            'CAP_REACHED',
+          );
+        }
+
+        const visit = await ensureExposeVisit({
+          campaign: ctx.campaign,
+          vendor: ctx.vendor,
+          tracking: ctx.tracking,
+          msisdn,
+          clientIp: ctx.clientIp,
+          req,
+        });
+
+        const result = await provider.sendPin(ctx.config, {
+          msisdn,
+          trackerRequestId,
+          antiFrauduniqId,
+          clientIp: ctx.clientIp,
+          requestId: ctx.requestId,
+        });
+
+        await safeLog({
+          visitId: visit.id,
+          campaignId: ctx.campaign.id,
+          vendorId: ctx.vendor.id,
+          msisdn,
+          clickId: visit.clickId,
+          rcid: visit.rcid,
+          callType: ApiCallType.ASIACELL_EXPOSE_SEND_IN,
+          requestUrl: req.originalUrl || `${ctx.config.baseUrl}/api/v1/otp/send-pin`,
+          requestBody: {
+            msisdn,
+            trackerRequestId,
+            clientIp: ctx.clientIp,
+            requestId: ctx.requestId,
+            vendorId: ctx.vendor.id,
+          },
+          responseStatus: result.status,
+          responseBody: {
+            success: result.success,
+            message: result.message,
+            pinRequestId: result.pinRequestId,
+            hasScript: Boolean(result.script),
+          },
+          success: result.success,
+          errorMessage: result.success ? null : result.message,
+          latencyMs: result.latencyMs,
+        });
+
+        return res.status(200).json({
+          success: result.success,
+          message: result.message,
+          pinRequestId: result.pinRequestId,
+          script: result.script,
+          visitId: visit.id,
+        });
+      } catch (err) {
+        if (ctx) {
+          await safeLog({
+            campaignId: ctx.campaign.id,
+            vendorId: ctx.vendor.id,
+            callType: ApiCallType.ASIACELL_EXPOSE_SEND_IN,
+            requestUrl: req.originalUrl || `${ctx.config.baseUrl}/api/v1/otp/send-pin`,
+            responseStatus: err.statusCode || 502,
+            responseBody: err.providerData || { error: err.code, message: err.message },
+            success: false,
+            errorMessage: err.message,
+            latencyMs: err.latencyMs || 0,
+          });
+        }
+        return res.status(err.statusCode || 502).json({
+          success: false,
+          error: err.code || 'PROVIDER_UNAVAILABLE',
+          message: err.message,
+        });
+      }
+    },
+
+    async handleVerifyPin(req, res) {
+      let ctx;
+      try {
+        ctx = await resolveContext(req);
+        const msisdn = cleanPhone(pickInput(req, 'msisdn', 'phone'));
+        const pin = String(pickInput(req, 'pin', 'otp', 'code') || '').trim();
+        const pinRequestId = String(pickInput(req, 'pinRequestId') || '').trim();
+
+        if (!msisdn || !pin || !pinRequestId) {
+          throw httpError(
+            'msisdn, pin, and pinRequestId are required',
+            400,
+            'VALIDATION_FAILED',
+          );
+        }
+
+        const visit =
+          (await findLatestVisit({
+            campaign: ctx.campaign,
+            vendor: ctx.vendor,
+            msisdn,
+            req,
+          })) ||
+          (await ensureExposeVisit({
+            campaign: ctx.campaign,
+            vendor: ctx.vendor,
+            tracking: ctx.tracking,
+            msisdn,
+            clientIp: ctx.clientIp,
+            req,
+          }));
+
+        const result = await provider.verifyPin(ctx.config, {
+          msisdn,
+          pin,
+          pinRequestId,
+          clientIp: ctx.clientIp,
+          requestId: ctx.requestId,
+        });
+
+        await safeLog({
+          visitId: visit.id,
+          campaignId: ctx.campaign.id,
+          vendorId: ctx.vendor.id,
+          msisdn,
+          clickId: visit.clickId,
+          rcid: visit.rcid,
+          callType: ApiCallType.ASIACELL_EXPOSE_VERIFY_IN,
+          requestUrl:
+            req.originalUrl || `${ctx.config.baseUrl}/api/v1/otp/verify-pin`,
+          requestBody: {
+            msisdn,
+            pin: '***',
+            pinRequestId,
+            clientIp: ctx.clientIp,
+            requestId: ctx.requestId,
+            vendorId: ctx.vendor.id,
+          },
+          responseStatus: result.status,
+          responseBody: {
+            success: result.success,
+            message: result.message,
+          },
+          success: result.success,
+          errorMessage: result.success ? null : result.message,
+          latencyMs: result.latencyMs,
+        });
+
+        if (result.success) {
+          const trackingPayout =
+            ctx.tracking?.payoutPercent != null && ctx.tracking.payoutPercent !== ''
+              ? ctx.tracking.payoutPercent
+              : 100;
+          const decision = await approvalResolver({
+            campaignId: ctx.campaign.id,
+            vendorId: ctx.vendor.id,
+            payoutPercent: trackingPayout,
+            decisionKey: String(visit.id),
+          });
+
+          await repoFactory(Visit).update(
+            { id: visit.id },
+            { otpVerifiedAt: new Date(), visitStatus: VisitStatus.SUCCESS },
+          );
+
+          await postbackQueuer({
+            visitId: visit.id,
+            visit,
+            msisdn,
+            campaignId: ctx.campaign.id,
+            trackingId: ctx.campaign.trackingId || ctx.campaign.trackingId || '',
+            vendorId: ctx.vendor.id,
+            held: decision.held,
+            payoutPercent: decision.payoutPercent,
+            seq: decision.seq,
+          });
+
+          if (decision.held) {
+            return res.status(400).json({
+              success: false,
+              error: 'OTP_HELD',
+              message: HELD_OTP_MESSAGE,
+              held: true,
+            });
+          }
+
+          await capping
+            .incrementCampaignConversionCount(
+              ctx.campaign.id,
+              ctx.campaign.cappingInterval,
+              ctx.vendor.id,
+            )
+            .catch(() => {});
+        }
+
+        return res.status(200).json({
+          success: result.success,
+          message: result.message,
+          visitId: visit.id,
+        });
+      } catch (err) {
+        if (ctx) {
+          await safeLog({
+            campaignId: ctx.campaign.id,
+            vendorId: ctx.vendor.id,
+            callType: ApiCallType.ASIACELL_EXPOSE_VERIFY_IN,
+            requestUrl:
+              req.originalUrl || `${ctx.config.baseUrl}/api/v1/otp/verify-pin`,
+            responseStatus: err.statusCode || 502,
+            responseBody: err.providerData || { error: err.code, message: err.message },
+            success: false,
+            errorMessage: err.message,
+            latencyMs: err.latencyMs || 0,
+          });
+        }
+        return res.status(err.statusCode || 502).json({
+          success: false,
+          error: err.code || 'PROVIDER_UNAVAILABLE',
+          message: err.message,
+        });
+      }
+    },
+
+    async handleInfo(req, res) {
+      let ctx;
+      try {
+        ctx = await resolveContext(req);
+        const msisdn = cleanPhone(pickInput(req, 'msisdn', 'phone'));
+        if (!msisdn) {
+          throw httpError('msisdn is required', 400, 'MSISDN_REQUIRED');
+        }
+
+        const visit = await findLatestVisit({
+          campaign: ctx.campaign,
+          vendor: ctx.vendor,
+          msisdn,
+          req,
+        });
+
+        const result = await provider.getSubscriberInfo(ctx.config, {
+          msisdn,
+          serviceId: ctx.config.serviceId,
+          clientIp: ctx.clientIp,
+          requestId: ctx.requestId,
+        });
+
+        await safeLog({
+          visitId: visit?.id || null,
+          campaignId: ctx.campaign.id,
+          vendorId: ctx.vendor.id,
+          msisdn: result.msisdn,
+          callType: ApiCallType.ASIACELL_EXPOSE_INFO_IN,
+          requestUrl:
+            req.originalUrl ||
+            `${ctx.config.baseUrl}/api/v1/subscribers/${result.msisdn}/info`,
+          requestBody: { serviceId: ctx.config.serviceId, vendorId: ctx.vendor.id },
+          responseStatus: result.status,
+          responseBody: result.data,
+          success: true,
+          latencyMs: result.latencyMs,
+        });
+
+        if (result.isActive) {
+          const dedupKey = `asiacell:confirmed:${visit?.id || result.msisdn}`;
+          const acquired = await redis
+            .setNx(dedupKey, '1', 86400 * 7)
+            .catch(() => true);
+          if (acquired) {
+            await postback
+              .processOperatorCallback({
+                msisdn: result.msisdn,
+                status: 'ACTIVE',
+                visitId: visit?.id,
+                campaignId: ctx.campaign.id,
+              })
+              .catch((cbErr) => {
+                console.warn(
+                  '[AsiacellExpose] Confirm conversion warning:',
+                  cbErr?.message,
+                );
+              });
+          }
+        }
+
+        return res.status(200).json({
+          msisdn: result.msisdn,
+          status: result.subscriberStatus,
+          isActive: result.isActive,
+        });
+      } catch (err) {
+        return res.status(err.statusCode || 502).json({
+          success: false,
+          error: err.code || 'PROVIDER_UNAVAILABLE',
+          message: err.message,
+        });
+      }
+    },
+  };
+};
+
+export const asiacellBeecellExposeService = createAsiacellBeecellExposeService();

@@ -91,4 +91,12 @@ router.post('/asiacell/send-pin', publicRateLimit, flowController.asiacellSendPi
 router.post('/asiacell/verify-pin', publicRateLimit, flowController.asiacellVerifyPin);
 router.get('/asiacell/info', publicRateLimit, flowController.asiacellInfo);
 
+// Asiacell Iraq (Beecell) Vendor API Expose Endpoints
+router.get('/asiacell/:campaignId/:vendorId/js', publicRateLimit, flowController.asiacellExposeGetJs);
+router.post('/asiacell/:campaignId/:vendorId/js', publicRateLimit, flowController.asiacellExposeGetJs);
+router.post('/asiacell/:campaignId/:vendorId/send-pin', publicRateLimit, flowController.asiacellExposeSendPin);
+router.post('/asiacell/:campaignId/:vendorId/verify-pin', publicRateLimit, flowController.asiacellExposeVerifyPin);
+router.get('/asiacell/:campaignId/:vendorId/info', publicRateLimit, flowController.asiacellExposeInfo);
+router.post('/asiacell/:campaignId/:vendorId/info', publicRateLimit, flowController.asiacellExposeInfo);
+
 export default router;

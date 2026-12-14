@@ -189,7 +189,12 @@ function CampaignFlowBuilder({
   const applyFlowTemplate = useCallback(
     (nextMode, nextEntry, nextAfter) => {
       const def = buildDefaultFlow(nextMode, {
-        entryPage: nextMode === 'OTP_ONLY' || nextMode === 'UNIVERSE_DCB' ? nextEntry : 'HOME',
+        entryPage:
+          nextMode === 'OTP_ONLY' ||
+          nextMode === 'UNIVERSE_DCB' ||
+          nextMode === 'ASIACELL_BEECELL'
+            ? nextEntry
+            : 'HOME',
         afterIdentity: isApiExposeEntry(nextEntry) ? 'HOME' : nextAfter,
       })
       const nextStart = defaultStartConfig(nextMode)
@@ -246,7 +251,7 @@ function CampaignFlowBuilder({
       if (isLocked) return
       const next = String(nextEntry || 'HOME').toUpperCase()
       setEntryPage(next)
-      if (mode === 'OTP_ONLY' || mode === 'UNIVERSE_DCB') {
+      if (mode === 'OTP_ONLY' || mode === 'UNIVERSE_DCB' || mode === 'ASIACELL_BEECELL') {
         applyFlowTemplate(mode, next, afterIdentity)
       }
     },
@@ -598,7 +603,8 @@ function CampaignFlowBuilder({
     const clientErrors = []
     const pageTypes = new Set(pageNodes.map((n) => n.data.pageType))
     const isApiExpose =
-      (mode === 'OTP_ONLY' || mode === 'UNIVERSE_DCB') && entryPage === 'API_EXPOSE'
+      (mode === 'OTP_ONLY' || mode === 'UNIVERSE_DCB' || mode === 'ASIACELL_BEECELL') &&
+      entryPage === 'API_EXPOSE'
 
     if (!isApiExpose) {
       if (!pageTypes.has(entryPage)) {
@@ -703,7 +709,9 @@ function CampaignFlowBuilder({
   }
 
   const canvasHeight = embeddedStudio ? '480px' : embedded ? '500px' : '520px'
-  const showApiExpose = (mode === 'OTP_ONLY' || mode === 'UNIVERSE_DCB') && isApiExposeEntry(entryPage)
+  const showApiExpose =
+    (mode === 'OTP_ONLY' || mode === 'UNIVERSE_DCB' || mode === 'ASIACELL_BEECELL') &&
+    isApiExposeEntry(entryPage)
 
   return (
     <div className="space-y-4">
@@ -875,13 +883,13 @@ function CampaignFlowBuilder({
           </>
         )}
 
-        {mode === 'UNIVERSE_DCB' && (
+        {(mode === 'UNIVERSE_DCB' || mode === 'ASIACELL_BEECELL') && (
           <div>
             <p className="text-xs font-medium text-fg mb-2">Delivery</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => handleEntryPageChange('OTP')}
+                onClick={() => handleEntryPageChange(mode === 'ASIACELL_BEECELL' ? 'HOME' : 'OTP')}
                 className={`text-left rounded-lg border px-3.5 py-3 transition-colors ${
                   !isApiExposeEntry(entryPage)
                     ? 'border-accent bg-accent-muted/40 ring-1 ring-accent/30'
@@ -890,7 +898,9 @@ function CampaignFlowBuilder({
               >
                 <p className="text-sm font-semibold text-fg">WAP funnel</p>
                 <p className="text-[11px] text-fg-muted mt-1 leading-snug">
-                  Full pages: number → pack → PIN → activation poll.
+                  {mode === 'ASIACELL_BEECELL'
+                    ? 'Full pages: Get JS → number → Send PIN → Verify PIN → /info.'
+                    : 'Full pages: number → pack → PIN → activation poll.'}
                 </p>
               </button>
               <button
@@ -904,7 +914,9 @@ function CampaignFlowBuilder({
               >
                 <p className="text-sm font-semibold text-fg">API expose</p>
                 <p className="text-[11px] text-fg-muted mt-1 leading-snug">
-                  No pages — vendor calls billing PIN request / confirm / status APIs.
+                  {mode === 'ASIACELL_BEECELL'
+                    ? 'No pages — vendor calls js / send-pin / verify-pin / info APIs.'
+                    : 'No pages — vendor calls billing PIN request / confirm / status APIs.'}
                 </p>
               </button>
             </div>
@@ -915,7 +927,9 @@ function CampaignFlowBuilder({
           <p className="text-[11px] text-fg-muted">
             {mode === 'UNIVERSE_DCB'
               ? 'Vendor billing PIN APIs are in the Vendors tab. Configure Universe DCB in Campaign API.'
-              : 'Vendor send/verify APIs are in the Vendors tab. Configure Partner OTP in Campaign API.'}
+              : mode === 'ASIACELL_BEECELL'
+                ? 'Vendor Asiacell Beecell APIs are in the Vendors tab. Configure Beecell Gateway in Campaign API.'
+                : 'Vendor send/verify APIs are in the Vendors tab. Configure Partner OTP in Campaign API.'}
           </p>
         )}
 

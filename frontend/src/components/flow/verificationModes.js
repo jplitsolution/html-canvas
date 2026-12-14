@@ -42,8 +42,8 @@ export const VERIFICATION_MODES = [
   {
     id: 'ASIACELL_BEECELL',
     label: 'Asiacell Iraq (Beecell)',
-    hint: 'Beecell Anti-Fraud JS + Send PIN + Verify PIN via Java gateway with live /info confirmation.',
-    pathHint: 'Get JS (run script) → HOME (number / Send PIN) → OTP (Verify PIN) → INPROGRESS (/info) → THANKYOU',
+    hint: 'Beecell Anti-Fraud JS + Send PIN + Verify PIN via Java gateway, or API expose for external partners (no pages).',
+    pathHint: 'Get JS → Send PIN → Verify PIN → /info (or public /api/flow/asiacell APIs)',
   },
   {
     id: 'NONE',
@@ -248,7 +248,14 @@ export function isApiExposeEntry(entryPage) {
 export function isApiExposeCampaign(campaign) {
   const mode = normalizeModeId(campaign?.verificationMode)
   return (
-    (mode === 'OTP_ONLY' || mode === 'UNIVERSE_DCB') &&
+    (mode === 'OTP_ONLY' || mode === 'UNIVERSE_DCB' || mode === 'ASIACELL_BEECELL') &&
+    isApiExposeEntry(campaign?.flowConfig?.entryPage)
+  )
+}
+
+export function isAsiacellApiExposeCampaign(campaign) {
+  return (
+    normalizeModeId(campaign?.verificationMode) === 'ASIACELL_BEECELL' &&
     isApiExposeEntry(campaign?.flowConfig?.entryPage)
   )
 }
@@ -300,11 +307,16 @@ export function buildDefaultFlow(mode, { entryPage, afterIdentity, afterOtp } = 
     }
   }
 
-  if (normalized === 'OTP_ONLY' && apiExpose) {
+  if (
+    (normalized === 'OTP_ONLY' ||
+      normalized === 'UNIVERSE_DCB' ||
+      normalized === 'ASIACELL_BEECELL') &&
+    apiExpose
+  ) {
     return {
       version: 1,
       entryPage: 'API_EXPOSE',
-      startConfig: defaultStartConfig('OTP_ONLY'),
+      startConfig: defaultStartConfig(normalized),
       nodes: [],
       edges: [],
     }
@@ -533,6 +545,23 @@ export function buildFlowPathSummary(verificationMode, flowConfig, { cgRedirectU
       ],
       edges: [],
       note: 'DCB API mediator only — no WAP pages. Vendors call pincode / confirm / status with vendor ID in the path.',
+    }
+  }
+
+  if (mode === 'ASIACELL_BEECELL' && isApiExposeEntry(flowConfig?.entryPage)) {
+    return {
+      mode,
+      modeLabel: modeMeta.label,
+      modeHint: modeMeta.hint,
+      entryPage: 'API_EXPOSE',
+      steps: [
+        { id: 'asiacell_js', label: 'Get Anti-Fraud JS API' },
+        { id: 'asiacell_send_pin', label: 'Send PIN API' },
+        { id: 'asiacell_verify_pin', label: 'Verify PIN API' },
+        { id: 'asiacell_info', label: 'Subscriber Info API' },
+      ],
+      edges: [],
+      note: 'Asiacell Beecell API mediator only — no WAP pages. Vendors call js / send-pin / verify-pin / info with vendor ID in the path.',
     }
   }
 

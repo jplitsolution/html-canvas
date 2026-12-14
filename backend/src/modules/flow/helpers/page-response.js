@@ -91,6 +91,7 @@ export function createFlowPageResponse(deps) {
     const successRedirectMode = normalizeSuccessRedirectMode(campaign);
     return {
       campaignId: campaign.id,
+      verificationMode: campaign.verificationMode || null,
       visitId,
       pageType,
       entryPage: flowEngineService.getEntryPage(

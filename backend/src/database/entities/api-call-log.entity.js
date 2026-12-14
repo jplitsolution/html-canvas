@@ -39,6 +39,10 @@ export const ApiCallType = {
   ASIACELL_SEND_PIN: 'asiacell_send_pin',
   ASIACELL_VERIFY_PIN: 'asiacell_verify_pin',
   ASIACELL_USER_INFO: 'asiacell_user_info',
+  ASIACELL_EXPOSE_JS_IN: 'asiacell_expose_js_in',
+  ASIACELL_EXPOSE_SEND_IN: 'asiacell_expose_send_in',
+  ASIACELL_EXPOSE_VERIFY_IN: 'asiacell_expose_verify_in',
+  ASIACELL_EXPOSE_INFO_IN: 'asiacell_expose_info_in',
   BILLING_CALLBACK: 'billing_callback',
   VENDOR_POSTBACK: 'vendor_postback',
 };

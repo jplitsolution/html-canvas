@@ -12,7 +12,7 @@ export default {
   isNullIdentity: false,
   isLandingCg: false,
   isSubscribeCg: false,
-  allowsApiExpose: false,
+  allowsApiExpose: true,
   requiresOtpNode: true,
   skipReachableValidate: false,
   useDcbDummyPages: false,

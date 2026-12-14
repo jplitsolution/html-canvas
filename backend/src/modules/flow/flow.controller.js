@@ -14,6 +14,7 @@ import { universeDcbExposeService } from './universe-dcb-expose.service.js';
 import { orangeBfService } from './orange-bf.service.js';
 import { orangeBfExposeService } from './orange-bf-expose.service.js';
 import { asiacellBeecellService } from './asiacell-beecell.service.js';
+import { asiacellBeecellExposeService } from './asiacell-beecell-expose.service.js';
 import { flowEngineService } from './flow-engine.service.js';
 import {
   decorateUniverseDcbDetectResponse,
@@ -504,6 +505,22 @@ export const flowController = {
         message: err.message,
       });
     }
+  }),
+
+  asiacellExposeGetJs: asyncHandler(async (req, res) => {
+    return asiacellBeecellExposeService.handleGetJs(req, res);
+  }),
+
+  asiacellExposeSendPin: asyncHandler(async (req, res) => {
+    return asiacellBeecellExposeService.handleSendPin(req, res);
+  }),
+
+  asiacellExposeVerifyPin: asyncHandler(async (req, res) => {
+    return asiacellBeecellExposeService.handleVerifyPin(req, res);
+  }),
+
+  asiacellExposeInfo: asyncHandler(async (req, res) => {
+    return asiacellBeecellExposeService.handleInfo(req, res);
   }),
 
   callback: asyncHandler(async (req, res) => {

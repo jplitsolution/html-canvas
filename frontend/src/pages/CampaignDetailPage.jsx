@@ -33,8 +33,9 @@ import { getCampaignPreviewUrl, getCampaignVendorStats } from '../services/api/c
 import { buildTrackingUrl } from '../services/api/partners'
 import { buildOtpExposeApiGuide, buildOtpExposeMarkdownGuide, buildOtpExposeUrls, clampPayoutPercent } from '../services/api/otp'
 import { buildDcbExposeApiGuide, buildDcbExposeMarkdownGuide, buildDcbExposeUrls } from '../services/api/dcbExpose'
+import { buildAsiacellExposeMarkdownGuide, buildAsiacellExposeUrls } from '../services/api/asiacellExpose'
 import { buildOrangeBfExposeMarkdownGuide } from './campaignDetail/flows/OrangeBf'
-import { isApiExposeCampaign, isDcbApiExposeCampaign } from '../components/flow/verificationModes'
+import { isApiExposeCampaign, isAsiacellApiExposeCampaign, isDcbApiExposeCampaign } from '../components/flow/verificationModes'
 import { downloadTextFile } from '../utils/download'
 import CampaignApiConfigModal from '../components/dashboard/CampaignApiConfigModal'
 import CampaignCappingModal from '../components/dashboard/CampaignCappingModal'
@@ -469,6 +470,14 @@ function CampaignDetailPage() {
         vendor,
         vendorId,
       })
+    } else if (asiacellApiExpose) {
+      prefix = 'asiacell-api-guide'
+      payload = buildAsiacellExposeMarkdownGuide({
+        origin: window.location.origin,
+        campaign,
+        vendor,
+        vendorId,
+      })
     } else if (isOrange) {
       prefix = 'orange-bf-api-guide'
       payload = buildOrangeBfExposeMarkdownGuide({
@@ -641,6 +650,7 @@ function CampaignDetailPage() {
   const trackings = vendorTrackings
   const apiExpose = isApiExposeCampaign(campaign)
   const dcbApiExpose = isDcbApiExposeCampaign(campaign)
+  const asiacellApiExpose = isAsiacellApiExposeCampaign(campaign)
 
   const pageActions = (
     <div className="flex items-center gap-2">
@@ -1185,6 +1195,7 @@ function CampaignDetailPage() {
                 })
                 const otpUrls = buildOtpExposeUrls(window.location.origin, campaign.id, vendorId)
                 const dcbUrls = buildDcbExposeUrls(window.location.origin, campaign.id, vendorId)
+                const asiacellUrls = buildAsiacellExposeUrls(window.location.origin, campaign.id, vendorId)
                 const copyKey = String(vendorId)
                 const payout = clampPayoutPercent(t.payoutPercent ?? 100)
                 const endpoints = dcbApiExpose
@@ -1195,13 +1206,20 @@ function CampaignDetailPage() {
                       { key: `${copyKey}-status`, method: 'GET', label: 'Status', url: dcbUrls.statusUrl },
                       { key: `${copyKey}-screen`, method: 'GET', label: 'Screen', url: dcbUrls.screenUrl },
                     ]
-                  : apiExpose
+                  : asiacellApiExpose
                     ? [
-                        { key: `${copyKey}-checksub`, method: 'GET', label: 'CheckSub', url: otpUrls.checksubUrl },
-                        { key: `${copyKey}-send`, method: 'POST', label: 'Send', url: otpUrls.sendUrl },
-                        { key: `${copyKey}-verify`, method: 'POST', label: 'Verify', url: otpUrls.verifyUrl },
+                        { key: `${copyKey}-js`, method: 'GET', label: 'Get JS', url: asiacellUrls.jsUrl },
+                        { key: `${copyKey}-send`, method: 'POST', label: 'Send PIN', url: asiacellUrls.sendPinUrl },
+                        { key: `${copyKey}-verify`, method: 'POST', label: 'Verify PIN', url: asiacellUrls.verifyPinUrl },
+                        { key: `${copyKey}-info`, method: 'GET', label: 'Info', url: asiacellUrls.infoUrl },
                       ]
-                    : [{ key: copyKey, method: 'GET', label: 'Track', url: displayUrl }]
+                    : apiExpose
+                      ? [
+                          { key: `${copyKey}-checksub`, method: 'GET', label: 'CheckSub', url: otpUrls.checksubUrl },
+                          { key: `${copyKey}-send`, method: 'POST', label: 'Send', url: otpUrls.sendUrl },
+                          { key: `${copyKey}-verify`, method: 'POST', label: 'Verify', url: otpUrls.verifyUrl },
+                        ]
+                      : [{ key: copyKey, method: 'GET', label: 'Track', url: displayUrl }]
 
                 return (
                   <div key={copyKey} className={`py-3 ${linkActive ? '' : 'opacity-70'}`}>

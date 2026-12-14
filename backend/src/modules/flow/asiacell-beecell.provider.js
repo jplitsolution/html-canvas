@@ -4,11 +4,85 @@ import axios from 'axios';
 export const ASIACELL_DEFAULTS = Object.freeze({
   baseUrl: 'https://bilunipal.tickhighs.com/beecell-asiacell',
   serviceId: 13237,
+  jsMethod: 'GET',
+  jsPath: '/api/v1/otp/js',
+  sendPinMethod: 'POST',
+  sendPinPath: '/api/v1/otp/send-pin',
+  sendPinBody: '',
+  verifyPinMethod: 'POST',
+  verifyPinPath: '/api/v1/otp/verify-pin',
+  verifyPinBody: '',
+  infoMethod: 'GET',
+  infoPath: '/api/v1/subscribers/{msisdn}/info',
+  successKey: 'success',
+  successValue: 'true',
   timeoutMs: 20000,
 });
 
 const cleanBaseUrl = (baseUrl) =>
   String(baseUrl || ASIACELL_DEFAULTS.baseUrl).trim().replace(/\/+$/, '');
+
+const normMethod = (val, fallback) => {
+  const m = String(val || fallback).trim().toUpperCase();
+  return m === 'GET' || m === 'POST' ? m : fallback;
+};
+
+const renderBodyTemplate = (rawTemplate, vars, fallbackObj) => {
+  if (!rawTemplate || !String(rawTemplate).trim()) {
+    return fallbackObj;
+  }
+  try {
+    const parsed =
+      typeof rawTemplate === 'string' ? JSON.parse(rawTemplate) : rawTemplate;
+    const replaceValue = (val) => {
+      if (typeof val === 'string') {
+        // Exact single-placeholder match preserves raw string (including spaces)
+        const exactMatch = val.match(/^\{\{(\w+)\}\}$/);
+        if (exactMatch && exactMatch[1] in vars) {
+          return vars[exactMatch[1]];
+        }
+        return val.replace(/\{\{(\w+)\}\}/g, (_, k) =>
+          k in vars ? String(vars[k]) : '',
+        );
+      }
+      if (Array.isArray(val)) return val.map(replaceValue);
+      if (val && typeof val === 'object') {
+        const out = {};
+        for (const [k, v] of Object.entries(val)) {
+          out[k] = replaceValue(v);
+        }
+        return out;
+      }
+      return val;
+    };
+    return replaceValue(parsed);
+  } catch {
+    return fallbackObj;
+  }
+};
+
+const matchesSuccessRule = (data, config) => {
+  const key = String(config?.successKey || ASIACELL_DEFAULTS.successKey).trim();
+  const expected = String(
+    config?.successValue ?? ASIACELL_DEFAULTS.successValue,
+  ).trim();
+  if (!key) return data?.success === true;
+  const actual = data?.[key];
+  if (actual === undefined || actual === null) return false;
+  return String(actual).trim().toLowerCase() === expected.toLowerCase();
+};
+
+const resolveEndpointUrl = (baseUrl, pathOrUrl, fallbackPath, { msisdn } = {}) => {
+  let raw = String(pathOrUrl || fallbackPath).trim();
+  if (msisdn !== undefined) {
+    raw = raw.replace(/\{msisdn\}/g, encodeURIComponent(String(msisdn || '').trim()));
+  }
+  if (/^https?:\/\//i.test(raw)) {
+    return raw;
+  }
+  const normalizedPath = raw.startsWith('/') ? raw : `/${raw}`;
+  return `${cleanBaseUrl(baseUrl)}${normalizedPath}`;
+};
 
 const buildHeaders = ({ clientIp, requestId, hasBody = false } = {}) => {
   const headers = {
@@ -48,11 +122,16 @@ export const createAsiacellBeecellProvider = (http = axios) => {
     Math.max(15000, Number(config?.timeoutMs) || ASIACELL_DEFAULTS.timeoutMs);
 
   const getJs = async (config, { clientIp, requestId } = {}) => {
-    const url = `${cleanBaseUrl(config?.baseUrl)}/api/v1/otp/js`;
+    const method = normMethod(config?.jsMethod, ASIACELL_DEFAULTS.jsMethod);
+    const url = resolveEndpointUrl(
+      config?.baseUrl,
+      config?.jsPath,
+      ASIACELL_DEFAULTS.jsPath,
+    );
     const startedAt = Date.now();
     try {
       const response = await http.request({
-        method: 'GET',
+        method,
         url,
         timeout: timeoutFrom(config),
         headers: buildHeaders({ clientIp, requestId }),
@@ -60,7 +139,7 @@ export const createAsiacellBeecellProvider = (http = axios) => {
       const data = response?.data || {};
       return {
         status: response.status,
-        success: data.success === true,
+        success: matchesSuccessRule(data, config),
         trackerCode: data.trackerCode || null,
         trackerRequestId: data.trackerRequestId || null,
         // Preserve raw antiFrauduniqId (leading/trailing spaces MUST NOT be trimmed)
@@ -81,28 +160,54 @@ export const createAsiacellBeecellProvider = (http = axios) => {
     config,
     { msisdn, trackerRequestId, antiFrauduniqId, clientIp, requestId } = {},
   ) => {
-    const url = `${cleanBaseUrl(config?.baseUrl)}/api/v1/otp/send-pin`;
-    const payload = {
-      msisdn: String(msisdn || '').trim(),
-      trackerRequestId: String(trackerRequestId || '').trim(),
-      // Exact raw value from Get JS — never trim spaces
-      antiFrauduniqId: antiFrauduniqId === undefined || antiFrauduniqId === null
+    const method = normMethod(
+      config?.sendPinMethod,
+      ASIACELL_DEFAULTS.sendPinMethod,
+    );
+    const url = resolveEndpointUrl(
+      config?.baseUrl,
+      config?.sendPinPath,
+      ASIACELL_DEFAULTS.sendPinPath,
+    );
+    const rawAntiFraud =
+      antiFrauduniqId === undefined || antiFrauduniqId === null
         ? ''
-        : String(antiFrauduniqId),
+        : String(antiFrauduniqId);
+    const cleanMsisdn = String(msisdn || '').trim();
+    const cleanTracker = String(trackerRequestId || '').trim();
+    const fallbackPayload = {
+      msisdn: cleanMsisdn,
+      trackerRequestId: cleanTracker,
+      // Exact raw value from Get JS — never trim spaces
+      antiFrauduniqId: rawAntiFraud,
     };
+    const payload = renderBodyTemplate(
+      config?.sendPinBody,
+      {
+        msisdn: cleanMsisdn,
+        trackerRequestId: cleanTracker,
+        antiFrauduniqId: rawAntiFraud,
+        serviceId: String(config?.serviceId || ASIACELL_DEFAULTS.serviceId),
+      },
+      fallbackPayload,
+    );
     const startedAt = Date.now();
     try {
       const response = await http.request({
-        method: 'POST',
+        method,
         url,
-        data: payload,
+        ...(method === 'GET' ? { params: payload } : { data: payload }),
         timeout: timeoutFrom(config),
-        headers: buildHeaders({ clientIp, requestId, hasBody: true }),
+        headers: buildHeaders({
+          clientIp,
+          requestId,
+          hasBody: method !== 'GET',
+        }),
       });
       const data = response?.data || {};
       return {
         status: response.status,
-        success: data.success === true,
+        success: matchesSuccessRule(data, config),
         message: data.message || '',
         pinRequestId: data.pinRequestId || null,
         script: data.script ?? null,
@@ -120,25 +225,50 @@ export const createAsiacellBeecellProvider = (http = axios) => {
     config,
     { msisdn, pin, pinRequestId, clientIp, requestId } = {},
   ) => {
-    const url = `${cleanBaseUrl(config?.baseUrl)}/api/v1/otp/verify-pin`;
-    const payload = {
-      msisdn: String(msisdn || '').trim(),
-      pin: String(pin || '').trim(),
-      pinRequestId: String(pinRequestId || '').trim(),
+    const method = normMethod(
+      config?.verifyPinMethod,
+      ASIACELL_DEFAULTS.verifyPinMethod,
+    );
+    const url = resolveEndpointUrl(
+      config?.baseUrl,
+      config?.verifyPinPath,
+      ASIACELL_DEFAULTS.verifyPinPath,
+    );
+    const cleanMsisdn = String(msisdn || '').trim();
+    const cleanPin = String(pin || '').trim();
+    const cleanPinReq = String(pinRequestId || '').trim();
+    const fallbackPayload = {
+      msisdn: cleanMsisdn,
+      pin: cleanPin,
+      pinRequestId: cleanPinReq,
     };
+    const payload = renderBodyTemplate(
+      config?.verifyPinBody,
+      {
+        msisdn: cleanMsisdn,
+        pin: cleanPin,
+        pinRequestId: cleanPinReq,
+        serviceId: String(config?.serviceId || ASIACELL_DEFAULTS.serviceId),
+      },
+      fallbackPayload,
+    );
     const startedAt = Date.now();
     try {
       const response = await http.request({
-        method: 'POST',
+        method,
         url,
-        data: payload,
+        ...(method === 'GET' ? { params: payload } : { data: payload }),
         timeout: timeoutFrom(config),
-        headers: buildHeaders({ clientIp, requestId, hasBody: true }),
+        headers: buildHeaders({
+          clientIp,
+          requestId,
+          hasBody: method !== 'GET',
+        }),
       });
       const data = response?.data || {};
       return {
         status: response.status,
-        success: data.success === true,
+        success: matchesSuccessRule(data, config),
         message: data.message || '',
         data,
         latencyMs: Date.now() - startedAt,
@@ -154,17 +284,31 @@ export const createAsiacellBeecellProvider = (http = axios) => {
     config,
     { msisdn, serviceId, clientIp, requestId } = {},
   ) => {
-    const cleanMsisdn = encodeURIComponent(String(msisdn || '').trim());
-    const url = `${cleanBaseUrl(config?.baseUrl)}/api/v1/subscribers/${cleanMsisdn}/info`;
+    const method = normMethod(config?.infoMethod, ASIACELL_DEFAULTS.infoMethod);
+    const url = resolveEndpointUrl(
+      config?.baseUrl,
+      config?.infoPath,
+      ASIACELL_DEFAULTS.infoPath,
+      { msisdn },
+    );
     const sid = Number(serviceId || config?.serviceId || ASIACELL_DEFAULTS.serviceId);
+    const hasServiceIdInUrl = /[?&]serviceId=/i.test(url);
     const startedAt = Date.now();
     try {
       const response = await http.request({
-        method: 'GET',
+        method,
         url,
-        params: { serviceId: sid },
+        ...(method === 'GET'
+          ? hasServiceIdInUrl
+            ? {}
+            : { params: { serviceId: sid } }
+          : { data: { serviceId: sid, msisdn: String(msisdn || '').trim() } }),
         timeout: timeoutFrom(config),
-        headers: buildHeaders({ clientIp, requestId }),
+        headers: buildHeaders({
+          clientIp,
+          requestId,
+          hasBody: method !== 'GET',
+        }),
       });
       const data = response?.data || {};
       return {
