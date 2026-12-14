@@ -1,0 +1,33 @@
+{
+  "name": "wap-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "WAP Manager Optimized Backend API",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1073.0",
+    "@elastic/elasticsearch": "^8.19.1",
+    "axios": "^1.6.2",
+    "bcrypt": "^6.0.0",
+    "bullmq": "^5.80.2",
+    "cloudinary": "^2.10.0",
+    "cors": "^2.8.6",
+    "cron": "^4.4.0",
+    "dotenv": "^16.4.7",
+    "exceljs": "^4.4.0",
+    "express": "^5.2.1",
+    "ioredis": "^5.11.1",
+    "jsonwebtoken": "^9.0.3",
+    "morgan": "^1.11.0",
+    "multer": "^2.2.0",
+    "nodemailer": "^10.6.4",
+    "pg": "^8.11.3",
+    "reflect-metadata": "^0.2.2",
+    "typeorm": "^0.3.20",
+    "zod": "^3.25.28"
+  }
+}
