@@ -17,7 +17,9 @@ import {
   asiacellBeecellProvider,
   ASIACELL_DEFAULTS,
 } from './asiacell-beecell.provider.js';
-import { extractClientIp } from './asiacell-beecell.service.js';
+import { buildAsiacellCallLog, extractClientIp } from './asiacell-beecell.service.js';
+import { VisitEventType } from '../../database/entities/visit-event.entity.js';
+import { analyticsService } from '../analytics/analytics.service.js';
 import { flowEngineService } from './flow-engine.service.js';
 
 const httpError = (message, statusCode, code) => {
@@ -61,9 +63,24 @@ export const createAsiacellBeecellExposeService = ({
 } = {}) => {
   const safeLog = async (payload) => {
     try {
-      await callLogger.logCall(payload);
+      const write = callLogger.record || callLogger.logCall;
+      if (!write) return;
+      await write.call(callLogger, payload);
     } catch (err) {
       console.warn('[AsiacellExpose] Failed to write api_call_log:', err?.message);
+    }
+  };
+
+  const logOperator = async (fields) => {
+    await safeLog(buildAsiacellCallLog(fields));
+  };
+
+  const logVisit = async (visitId, eventType, metadata) => {
+    if (!visitId) return;
+    try {
+      await analyticsService.logEvent(Number(visitId), eventType, metadata);
+    } catch (err) {
+      console.warn('[AsiacellExpose] visit event failed:', err?.message);
     }
   };
 
@@ -275,6 +292,13 @@ export const createAsiacellBeecellExposeService = ({
 
         const result = await provider.getJs(config, { clientIp, requestId });
 
+        await logOperator({
+          campaignId: campaign.id,
+          vendorId: vendor.id,
+          callType: ApiCallType.ASIACELL_GET_JS,
+          result,
+          fallbackUrl: `${config.baseUrl}/api/v1/otp/js`,
+        });
         await safeLog({
           campaignId: campaign.id,
           vendorId: vendor.id,
@@ -282,14 +306,15 @@ export const createAsiacellBeecellExposeService = ({
           requestUrl: req.originalUrl || `${config.baseUrl}/api/v1/otp/js`,
           requestBody: { clientIp, requestId, vendorId: vendor.id },
           responseStatus: result.status,
-          responseBody: {
+          responseBody: result.data || {
             success: result.success,
             trackerCode: result.trackerCode,
             trackerRequestId: result.trackerRequestId,
             hasScript: Boolean(result.script),
           },
           success: result.success,
-          latencyMs: result.latencyMs,
+          errorMessage: result.success ? null : 'Asiacell get JS failed',
+          statusLabel: result.success ? 'SUCCESS' : 'FAILED',
         });
 
         return res.status(200).json({
@@ -300,6 +325,12 @@ export const createAsiacellBeecellExposeService = ({
           script: result.script,
         });
       } catch (err) {
+        if (err?.requestUrl || err?.providerData) {
+          await logOperator({
+            callType: ApiCallType.ASIACELL_GET_JS,
+            err,
+          }).catch(() => {});
+        }
         return res.status(err.statusCode || 502).json({
           success: false,
           error: err.code || 'PROVIDER_UNAVAILABLE',
@@ -363,6 +394,22 @@ export const createAsiacellBeecellExposeService = ({
           requestId: ctx.requestId,
         });
 
+        await logOperator({
+          visit,
+          campaignId: ctx.campaign.id,
+          vendorId: ctx.vendor.id,
+          msisdn,
+          callType: ApiCallType.ASIACELL_SEND_PIN,
+          result,
+          fallbackUrl: `${ctx.config.baseUrl}/api/v1/otp/send-pin`,
+        });
+        await logVisit(visit.id, VisitEventType.OTP_SEND, {
+          source: 'asiacell_beecell',
+          phone: msisdn,
+          success: result.success,
+          message: result.message || null,
+          pinRequestId: result.pinRequestId || null,
+        });
         await safeLog({
           visitId: visit.id,
           campaignId: ctx.campaign.id,
@@ -380,7 +427,7 @@ export const createAsiacellBeecellExposeService = ({
             vendorId: ctx.vendor.id,
           },
           responseStatus: result.status,
-          responseBody: {
+          responseBody: result.data || {
             success: result.success,
             message: result.message,
             pinRequestId: result.pinRequestId,
@@ -388,7 +435,7 @@ export const createAsiacellBeecellExposeService = ({
           },
           success: result.success,
           errorMessage: result.success ? null : result.message,
-          latencyMs: result.latencyMs,
+          statusLabel: result.success ? 'SUCCESS' : 'FAILED',
         });
 
         return res.status(200).json({
@@ -399,17 +446,28 @@ export const createAsiacellBeecellExposeService = ({
           visitId: visit.id,
         });
       } catch (err) {
+        if (ctx && (err?.requestUrl || err?.providerData)) {
+          await logOperator({
+            campaignId: ctx.campaign.id,
+            vendorId: ctx.vendor.id,
+            msisdn: cleanPhone(pickInput(req, 'msisdn', 'phone')),
+            callType: ApiCallType.ASIACELL_SEND_PIN,
+            err,
+            fallbackUrl: `${ctx.config.baseUrl}/api/v1/otp/send-pin`,
+          });
+        }
         if (ctx) {
           await safeLog({
             campaignId: ctx.campaign.id,
             vendorId: ctx.vendor.id,
+            msisdn: cleanPhone(pickInput(req, 'msisdn', 'phone')),
             callType: ApiCallType.ASIACELL_EXPOSE_SEND_IN,
             requestUrl: req.originalUrl || `${ctx.config.baseUrl}/api/v1/otp/send-pin`,
             responseStatus: err.statusCode || 502,
             responseBody: err.providerData || { error: err.code, message: err.message },
             success: false,
             errorMessage: err.message,
-            latencyMs: err.latencyMs || 0,
+            statusLabel: 'FAILED',
           });
         }
         return res.status(err.statusCode || 502).json({
@@ -460,6 +518,21 @@ export const createAsiacellBeecellExposeService = ({
           requestId: ctx.requestId,
         });
 
+        await logOperator({
+          visit,
+          campaignId: ctx.campaign.id,
+          vendorId: ctx.vendor.id,
+          msisdn,
+          callType: ApiCallType.ASIACELL_VERIFY_PIN,
+          result,
+          fallbackUrl: `${ctx.config.baseUrl}/api/v1/otp/verify-pin`,
+        });
+        await logVisit(visit.id, VisitEventType.OTP_VERIFY, {
+          source: 'asiacell_beecell',
+          phone: msisdn,
+          success: result.success,
+          message: result.message || null,
+        });
         await safeLog({
           visitId: visit.id,
           campaignId: ctx.campaign.id,
@@ -472,20 +545,20 @@ export const createAsiacellBeecellExposeService = ({
             req.originalUrl || `${ctx.config.baseUrl}/api/v1/otp/verify-pin`,
           requestBody: {
             msisdn,
-            pin: '***',
+            pin,
             pinRequestId,
             clientIp: ctx.clientIp,
             requestId: ctx.requestId,
             vendorId: ctx.vendor.id,
           },
           responseStatus: result.status,
-          responseBody: {
+          responseBody: result.data || {
             success: result.success,
             message: result.message,
           },
           success: result.success,
           errorMessage: result.success ? null : result.message,
-          latencyMs: result.latencyMs,
+          statusLabel: result.success ? 'SUCCESS' : 'FAILED',
         });
 
         if (result.success) {
@@ -541,10 +614,21 @@ export const createAsiacellBeecellExposeService = ({
           visitId: visit.id,
         });
       } catch (err) {
+        if (ctx && (err?.requestUrl || err?.providerData)) {
+          await logOperator({
+            campaignId: ctx.campaign.id,
+            vendorId: ctx.vendor.id,
+            msisdn: cleanPhone(pickInput(req, 'msisdn', 'phone')),
+            callType: ApiCallType.ASIACELL_VERIFY_PIN,
+            err,
+            fallbackUrl: `${ctx.config.baseUrl}/api/v1/otp/verify-pin`,
+          });
+        }
         if (ctx) {
           await safeLog({
             campaignId: ctx.campaign.id,
             vendorId: ctx.vendor.id,
+            msisdn: cleanPhone(pickInput(req, 'msisdn', 'phone')),
             callType: ApiCallType.ASIACELL_EXPOSE_VERIFY_IN,
             requestUrl:
               req.originalUrl || `${ctx.config.baseUrl}/api/v1/otp/verify-pin`,
@@ -552,7 +636,7 @@ export const createAsiacellBeecellExposeService = ({
             responseBody: err.providerData || { error: err.code, message: err.message },
             success: false,
             errorMessage: err.message,
-            latencyMs: err.latencyMs || 0,
+            statusLabel: 'FAILED',
           });
         }
         return res.status(err.statusCode || 502).json({
@@ -586,20 +670,30 @@ export const createAsiacellBeecellExposeService = ({
           requestId: ctx.requestId,
         });
 
+        await logOperator({
+          visit,
+          campaignId: ctx.campaign.id,
+          vendorId: ctx.vendor.id,
+          msisdn: result.msisdn,
+          callType: ApiCallType.CHECKSUB,
+          result,
+          fallbackUrl: `${ctx.config.baseUrl}/api/v1/subscribers/${result.msisdn}/info`,
+          statusLabel: result.subscriberStatus || 'SUCCESS',
+        });
         await safeLog({
           visitId: visit?.id || null,
           campaignId: ctx.campaign.id,
           vendorId: ctx.vendor.id,
           msisdn: result.msisdn,
-          callType: ApiCallType.ASIACELL_EXPOSE_INFO_IN,
-          requestUrl:
-            req.originalUrl ||
-            `${ctx.config.baseUrl}/api/v1/subscribers/${result.msisdn}/info`,
+          clickId: visit?.clickId || null,
+          rcid: visit?.rcid || null,
+          callType: ApiCallType.CHECKSUB,
+          requestUrl: req.originalUrl || null,
           requestBody: { serviceId: ctx.config.serviceId, vendorId: ctx.vendor.id },
           responseStatus: result.status,
           responseBody: result.data,
           success: true,
-          latencyMs: result.latencyMs,
+          statusLabel: result.subscriberStatus || 'SUCCESS',
         });
 
         if (result.isActive) {
@@ -630,6 +724,27 @@ export const createAsiacellBeecellExposeService = ({
           isActive: result.isActive,
         });
       } catch (err) {
+        if (ctx && (err?.requestUrl || err?.providerData)) {
+          await logOperator({
+            campaignId: ctx.campaign.id,
+            vendorId: ctx.vendor.id,
+            msisdn: cleanPhone(pickInput(req, 'msisdn', 'phone')),
+            callType: ApiCallType.CHECKSUB,
+            err,
+          });
+          await safeLog({
+            campaignId: ctx.campaign.id,
+            vendorId: ctx.vendor.id,
+            msisdn: cleanPhone(pickInput(req, 'msisdn', 'phone')),
+            callType: ApiCallType.CHECKSUB,
+            requestUrl: req.originalUrl || null,
+            responseStatus: err.statusCode || 502,
+            responseBody: err.providerData || { error: err.code, message: err.message },
+            success: false,
+            errorMessage: err.message,
+            statusLabel: 'FAILED',
+          });
+        }
         return res.status(err.statusCode || 502).json({
           success: false,
           error: err.code || 'PROVIDER_UNAVAILABLE',

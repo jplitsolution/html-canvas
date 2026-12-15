@@ -156,12 +156,17 @@ test('handleSendPin preserves exact raw antiFrauduniqId and creates visit', asyn
 
 test('handleVerifyPin queues expose postback and increments conversion count on success', async () => {
   const queued = [];
+  const logs = [];
   let convIncremented = false;
   const visits = [{ id: 101, campaignId: 10, vendorId: 5, phone: '9647700000000', clickId: 'clk-abc' }];
 
   const service = createAsiacellBeecellExposeService({
     repoFactory: makeRepoFactory({ visits }),
-    callLogger: { logCall: async () => {} },
+    callLogger: {
+      logCall: async (row) => {
+        logs.push(row);
+      },
+    },
     capping: {
       incrementCampaignConversionCount: async () => {
         convIncremented = true;
@@ -178,6 +183,10 @@ test('handleVerifyPin queues expose postback and increments conversion count on 
         success: true,
         message: 'OTP verified successfully',
         latencyMs: 30,
+        requestUrl: 'https://bilunipal.tickhighs.com/beecell-asiacell/api/v1/otp/verify-pin',
+        requestMethod: 'POST',
+        requestBody: { msisdn: '9647700000000', pin: '1234', pinRequestId: '22222222-2222-4222-8222-222222222222' },
+        data: { success: true, message: 'OTP verified successfully' },
       }),
     },
   });
@@ -200,15 +209,28 @@ test('handleVerifyPin queues expose postback and increments conversion count on 
   assert.equal(queued[0].visitId, 101);
   assert.equal(queued[0].held, false);
   assert.equal(convIncremented, true);
+  const operatorLog = logs.find((row) => row.callType === 'asiacell_verify_pin');
+  const inboundLog = logs.find((row) => row.callType === 'asiacell_expose_verify_in');
+  assert.ok(operatorLog, 'operator verify log was written');
+  assert.equal(operatorLog.requestUrl, 'https://bilunipal.tickhighs.com/beecell-asiacell/api/v1/otp/verify-pin');
+  assert.equal(operatorLog.requestBody.pin, '1234');
+  assert.equal(operatorLog.responseBody.message, 'OTP verified successfully');
+  assert.equal(operatorLog.success, true);
+  assert.ok(inboundLog, 'inbound verify log was written');
 });
 
 test('handleInfo confirms active subscriber via processOperatorCallback', async () => {
   const callbacks = [];
+  const logs = [];
   const visits = [{ id: 101, campaignId: 10, vendorId: 5, phone: '9647700000000' }];
 
   const service = createAsiacellBeecellExposeService({
     repoFactory: makeRepoFactory({ visits }),
-    callLogger: { logCall: async () => {} },
+    callLogger: {
+      logCall: async (row) => {
+        logs.push(row);
+      },
+    },
     redis: { setNx: async () => true },
     postback: {
       processOperatorCallback: async (arg) => {
@@ -218,9 +240,13 @@ test('handleInfo confirms active subscriber via processOperatorCallback', async 
     provider: {
       getSubscriberInfo: async () => ({
         status: 200,
+        success: true,
         msisdn: '9647700000000',
         subscriberStatus: 'Active',
         isActive: true,
+        requestUrl:
+          'https://bilunipal.tickhighs.com/beecell-asiacell/api/v1/subscribers/9647700000000/info',
+        requestBody: { msisdn: '9647700000000', serviceId: 13237 },
         data: { msisdn: '9647700000000', status: 'Active' },
         latencyMs: 18,
       }),
@@ -230,6 +256,7 @@ test('handleInfo confirms active subscriber via processOperatorCallback', async 
   const req = {
     params: { campaignId: '10', vendorId: '5' },
     headers: {},
+    originalUrl: '/api/flow/asiacell/10/5/checksub?msisdn=9647700000000',
     query: { msisdn: '9647700000000' },
   };
   const res = mockRes();
@@ -240,6 +267,12 @@ test('handleInfo confirms active subscriber via processOperatorCallback', async 
   assert.equal(res.body.isActive, true);
   assert.equal(callbacks.length, 1);
   assert.equal(callbacks[0].visitId, 101);
+  const operatorLog = logs.find(
+    (row) => row.callType === 'checksub' && String(row.requestUrl || '').includes('/subscribers/'),
+  );
+  assert.ok(operatorLog, 'operator checksub log was written');
+  assert.equal(operatorLog.responseBody.status, 'Active');
+  assert.equal(operatorLog.success, true);
 });
 
 test('rejects campaign when flow is not API_EXPOSE', async () => {

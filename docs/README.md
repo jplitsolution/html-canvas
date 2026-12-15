@@ -2,6 +2,8 @@
 
 | Doc | Purpose |
 |-----|---------|
+| **[ARCHITECTURE.md](./ARCHITECTURE.md)** | Whole product map — apps, all eight verification flows, public APIs, and the three log layers |
+| **[CODEBASE-AUDIT.md](./CODEBASE-AUDIT.md)** | Read-only audit — schema, routes, HE/OTP traces, canvas coupling, risks, refactor estimate |
 | **[FLOW-ARCHITECTURE.md](./FLOW-ARCHITECTURE.md)** | **Canonical AI reference** — subscription detect, HE, attribution, redirects, postbacks, invariants. §0.1 explains Detect vs Flow Builder vs Canvas button routing (KEEP/SIMPLIFY/REMOVE) |
 | [SAFARICOM_HE_SETUP_GUIDE.md](./SAFARICOM_HE_SETUP_GUIDE.md) | Safaricom token → MSISDN admin checklist |
 | [HE-DETECT-FLOW-ARCHITECTURE.md](./HE-DETECT-FLOW-ARCHITECTURE.md) | Short stub → points to FLOW-ARCHITECTURE |

@@ -18,7 +18,7 @@ const apiExpose = {
       { key: `${copyKey}-js`, method: 'GET', label: 'Get JS', url: urls.jsUrl },
       { key: `${copyKey}-send`, method: 'POST', label: 'Send PIN', url: urls.sendPinUrl },
       { key: `${copyKey}-verify`, method: 'POST', label: 'Verify PIN', url: urls.verifyPinUrl },
-      { key: `${copyKey}-info`, method: 'GET', label: 'Info', url: urls.infoUrl },
+      { key: `${copyKey}-checksub`, method: 'GET', label: 'Checksub', url: urls.checksubUrl },
     ]
   },
   assignmentActions: {

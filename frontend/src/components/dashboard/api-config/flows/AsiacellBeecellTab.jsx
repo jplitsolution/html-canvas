@@ -255,10 +255,10 @@ export function AsiacellBeecellTab({ asiacellConfig, setAsiacellConfig }) {
 
       {/* 4. Subscriber Info */}
       <div className="rounded-xl border border-border bg-bg-elevated/40 p-3.5 space-y-2.5">
-        <p className="text-xs font-semibold text-fg">4. Subscriber Info API</p>
+        <p className="text-xs font-semibold text-fg">4. Checksub API</p>
         <div className="flex gap-2">
           <MethodSelect
-            ariaLabel="Subscriber Info method"
+            ariaLabel="Checksub method"
             value={asiacellConfig.infoMethod || 'GET'}
             onChange={(v) => setField('infoMethod', v)}
           />

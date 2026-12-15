@@ -354,6 +354,61 @@ export const FLOW_SPECS = {
     ],
     defaultCompare: ['VISIT', 'HOME_VIEW', 'CG_REDIRECT'],
   },
+  ASIACELL_BEECELL: {
+    label: 'Asiacell Iraq (Beecell)',
+    funnelEvents: [
+      'VISIT',
+      'HOME_VIEW',
+      'OTP_VIEW',
+      'OTP_SEND',
+      'OTP_VERIFY',
+      'SUBSCRIBE_SUCCESS',
+      'SUBSCRIBE_FAILED',
+    ],
+    apiEvents: [
+      'API_ASIACELL_GET_JS',
+      'API_ASIACELL_SEND_PIN',
+      'API_ASIACELL_VERIFY_PIN',
+      'API_CHECKSUB',
+      'API_ASIACELL_USER_INFO',
+      'API_ASIACELL_EXPOSE_JS_IN',
+      'API_ASIACELL_EXPOSE_SEND_IN',
+      'API_ASIACELL_EXPOSE_VERIFY_IN',
+      'API_ASIACELL_EXPOSE_INFO_IN',
+      'API_BILLING_CALLBACK',
+      'CALLBACK_RECEIVED',
+      'POSTBACK_PENDING',
+      'POSTBACK_SENT',
+      'POSTBACK_FAILED',
+      'RATE_LIMIT_HIT',
+      'BLOCKED_REQUEST',
+      'BLOCKED',
+    ],
+    statuses: [
+      'VISIT',
+      'HOME_SHOWN',
+      'OTP_SHOWN',
+      'SUBSCRIBED',
+      'SUCCESS',
+      'FAILED',
+      'BLOCKED',
+      'ACTIVE',
+      'PENDING',
+    ],
+    presets: [
+      {
+        id: 'asiacell-funnel',
+        label: 'Asiacell (Visit → Send PIN → Verify → Info)',
+        events: ['VISIT', 'API_ASIACELL_SEND_PIN', 'API_ASIACELL_VERIFY_PIN', 'API_ASIACELL_USER_INFO'],
+      },
+      {
+        id: 'asiacell-operator',
+        label: 'Operator: JS vs Send vs Verify',
+        events: ['API_ASIACELL_GET_JS', 'API_ASIACELL_SEND_PIN', 'API_ASIACELL_VERIFY_PIN'],
+      },
+    ],
+    defaultCompare: ['VISIT', 'API_ASIACELL_SEND_PIN', 'API_ASIACELL_VERIFY_PIN', 'API_ASIACELL_USER_INFO'],
+  },
 }
 
 export function isForeignFlowEvent(eventType, flowType) {
@@ -373,6 +428,9 @@ export function isForeignFlowEvent(eventType, flowType) {
   }
   if (flowType === 'NONE' || flowType === 'CG_HOME') {
     return t.includes('ORANGE_BF') || t.includes('DCB') || t.includes('API_HE') || t.includes('OTP_')
+  }
+  if (flowType === 'ASIACELL_BEECELL') {
+    return t.includes('ORANGE_BF') || t.includes('DCB') || t.includes('API_HE') || t.includes('CG_REDIRECT')
   }
   return false
 }
@@ -484,6 +542,33 @@ export function eventLabel(type, flowType) {
       BLOCKED: 'Blocked Traffic',
     }
     if (cg[type]) return cg[type]
+  }
+
+  if (flowType === 'ASIACELL_BEECELL') {
+    const asiacell = {
+      VISIT: 'Ad Visit (Landing)',
+      HOME_VIEW: 'Screen 1: Landing',
+      OTP_VIEW: 'Screen 2: Enter PIN',
+      OTP_SEND: 'PIN Sent to User',
+      OTP_VERIFY: 'Screen 2: PIN Verified',
+      SUBSCRIBE_SUCCESS: 'Conversion: Subscribed & Charged',
+      SUBSCRIBE_FAILED: 'Subscription Failed',
+      API_ASIACELL_GET_JS: 'API: Get JS (Operator)',
+      API_ASIACELL_SEND_PIN: 'API: Send PIN (Operator)',
+      API_ASIACELL_VERIFY_PIN: 'API: Verify PIN (Operator)',
+      API_CHECKSUB: 'API: CheckSub (Operator)',
+      API_ASIACELL_USER_INFO: 'API: Subscriber Info (Operator)',
+      API_ASIACELL_EXPOSE_JS_IN: 'API: Expose Get JS In',
+      API_ASIACELL_EXPOSE_SEND_IN: 'API: Expose Send PIN In',
+      API_ASIACELL_EXPOSE_VERIFY_IN: 'API: Expose Verify PIN In',
+      API_ASIACELL_EXPOSE_INFO_IN: 'API: Expose Subscriber Info In',
+      API_BILLING_CALLBACK: 'API: Billing Callback',
+      CALLBACK_RECEIVED: 'Operator Callback Received',
+      POSTBACK_SENT: 'Affiliate Postback Sent',
+      POSTBACK_FAILED: 'Affiliate Postback Failed',
+      BLOCKED: 'Blocked Traffic',
+    }
+    if (asiacell[type]) return asiacell[type]
   }
 
   const standard = {
@@ -614,6 +699,10 @@ const STANDARD_EVENT_TYPES = [
   'API_ORANGE_BF_CHECKSUB',
   'API_DCB_PINCODE',
   'API_DCB_CONFIRM',
+  'API_ASIACELL_GET_JS',
+  'API_ASIACELL_SEND_PIN',
+  'API_ASIACELL_VERIFY_PIN',
+  'API_ASIACELL_USER_INFO',
   'API_HE_RESOLVE',
   'CG_REDIRECT',
   'CALLBACK_RECEIVED',
@@ -1165,10 +1254,10 @@ function CampaignLogsPage() {
     () =>
       compareEvents.map((key, index) => ({
         key,
-        label: eventLabel(key),
+        label: eventLabel(key, flowType),
         color: seriesColor(index),
       })),
-    [compareEvents],
+    [compareEvents, flowType],
   )
 
   const funnelTotals = aggs?.funnelTotals || {}
@@ -1185,7 +1274,7 @@ function CampaignLogsPage() {
       : '—'
   const compareRatioHint =
     compareEvents.length >= 2
-      ? `${eventLabel(compareEvents[compareEvents.length - 1])} ÷ ${eventLabel(compareEvents[0])}`
+      ? `${eventLabel(compareEvents[compareEvents.length - 1], flowType)} ÷ ${eventLabel(compareEvents[0], flowType)}`
       : 'Pick 2 events'
 
   const toggleCompareEvent = (type) => {
@@ -1380,7 +1469,7 @@ function CampaignLogsPage() {
                         .filter((t) => eventTypeOptions.includes(t))
                         .map((type) => (
                           <option key={type} value={type}>
-                            {eventLabel(type)}
+                            {eventLabel(type, flowType)}
                           </option>
                         ))}
                     </optgroup>
@@ -1393,7 +1482,7 @@ function CampaignLogsPage() {
                         )
                         .map((type) => (
                           <option key={type} value={type}>
-                            {eventLabel(type)}
+                            {eventLabel(type, flowType)}
                           </option>
                         ))}
                     </optgroup>
@@ -1401,7 +1490,7 @@ function CampaignLogsPage() {
                 ) : (
                   eventTypeOptions.map((type) => (
                     <option key={type} value={type}>
-                      {eventLabel(type)} ({type})
+                      {eventLabel(type, flowType)} ({type})
                     </option>
                   ))
                 )}
@@ -1541,7 +1630,7 @@ function CampaignLogsPage() {
                   .filter((type) => !compareEvents.includes(type))
                   .map((type) => (
                     <option key={type} value={type}>
-                      {eventLabel(type)}
+                      {eventLabel(type, flowType)}
                     </option>
                   ))}
               </select>
@@ -1563,7 +1652,7 @@ function CampaignLogsPage() {
           ))}
           {compareEvents.length >= 2 ? (
             <StatCard
-              label={`${eventLabel(compareEvents[compareEvents.length - 1])} / ${eventLabel(compareEvents[0])}`}
+              label={`${eventLabel(compareEvents[compareEvents.length - 1], flowType)} / ${eventLabel(compareEvents[0], flowType)}`}
               value={compareRatio}
               hint={compareRatioHint}
               icon={Percent}

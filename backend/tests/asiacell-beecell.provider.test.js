@@ -32,6 +32,9 @@ test('getJs trims leading/trailing spaces in antiFrauduniqId and forwards custom
   // Enforces minimum 15000ms timeout
   assert.equal(capturedReq.timeout, 15000);
   assert.equal(res.antiFrauduniqId, 'ssk0123456789');
+  assert.equal(res.requestUrl, 'https://example.test/beecell-asiacell/api/v1/otp/js');
+  assert.equal(res.requestMethod, 'GET');
+  assert.deepEqual(res.requestBody, { clientIp: '192.0.2.10', requestId: 'req-1' });
 });
 
 test('sendPin trims antiFrauduniqId and handles HTTP 200 success=false', async () => {
@@ -65,6 +68,8 @@ test('sendPin trims antiFrauduniqId and handles HTTP 200 success=false', async (
   assert.equal(capturedReq.data.antiFrauduniqId, 'ssk0123456789');
   assert.equal(res.success, false);
   assert.equal(res.pinRequestId, null);
+  assert.equal(res.requestUrl, 'https://example.test/beecell-asiacell/api/v1/otp/send-pin');
+  assert.equal(res.requestBody.msisdn, '9647700000000');
 });
 
 test('getSubscriberInfo calls /info with external serviceId=13237 (never /status)', async () => {

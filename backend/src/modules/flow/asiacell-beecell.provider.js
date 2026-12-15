@@ -117,6 +117,14 @@ const wrapProviderError = (err, operation) => {
   return wrapped;
 };
 
+const stampRequest = (target, { url, method, requestBody, startedAt }) => {
+  target.requestUrl = url;
+  target.requestMethod = method;
+  target.requestBody = requestBody ?? null;
+  target.latencyMs = Date.now() - startedAt;
+  return target;
+};
+
 export const createAsiacellBeecellProvider = (http = axios) => {
   const timeoutFrom = (config) =>
     Math.max(15000, Number(config?.timeoutMs) || ASIACELL_DEFAULTS.timeoutMs);
@@ -128,6 +136,7 @@ export const createAsiacellBeecellProvider = (http = axios) => {
       config?.jsPath,
       ASIACELL_DEFAULTS.jsPath,
     );
+    const requestBody = { clientIp: clientIp || null, requestId: requestId || null };
     const startedAt = Date.now();
     try {
       const response = await http.request({
@@ -137,23 +146,28 @@ export const createAsiacellBeecellProvider = (http = axios) => {
         headers: buildHeaders({ clientIp, requestId }),
       });
       const data = response?.data || {};
-      return {
-        status: response.status,
-        success: matchesSuccessRule(data, config),
-        trackerCode: data.trackerCode || null,
-        trackerRequestId: data.trackerRequestId || null,
-        antiFrauduniqId:
-          data.antiFrauduniqId !== undefined && data.antiFrauduniqId !== null
-            ? String(data.antiFrauduniqId).trim()
-            : null,
-        script: data.script ?? null,
-        data,
-        latencyMs: Date.now() - startedAt,
-      };
+      return stampRequest(
+        {
+          status: response.status,
+          success: matchesSuccessRule(data, config),
+          trackerCode: data.trackerCode || null,
+          trackerRequestId: data.trackerRequestId || null,
+          antiFrauduniqId:
+            data.antiFrauduniqId !== undefined && data.antiFrauduniqId !== null
+              ? String(data.antiFrauduniqId).trim()
+              : null,
+          script: data.script ?? null,
+          data,
+        },
+        { url, method, requestBody, startedAt },
+      );
     } catch (err) {
-      const wrapped = wrapProviderError(err, 'getJs');
-      wrapped.latencyMs = Date.now() - startedAt;
-      throw wrapped;
+      throw stampRequest(wrapProviderError(err, 'getJs'), {
+        url,
+        method,
+        requestBody,
+        startedAt,
+      });
     }
   };
 
@@ -205,19 +219,24 @@ export const createAsiacellBeecellProvider = (http = axios) => {
         }),
       });
       const data = response?.data || {};
-      return {
-        status: response.status,
-        success: matchesSuccessRule(data, config),
-        message: data.message || '',
-        pinRequestId: data.pinRequestId || null,
-        script: data.script ?? null,
-        data,
-        latencyMs: Date.now() - startedAt,
-      };
+      return stampRequest(
+        {
+          status: response.status,
+          success: matchesSuccessRule(data, config),
+          message: data.message || '',
+          pinRequestId: data.pinRequestId || null,
+          script: data.script ?? null,
+          data,
+        },
+        { url, method, requestBody: payload, startedAt },
+      );
     } catch (err) {
-      const wrapped = wrapProviderError(err, 'sendPin');
-      wrapped.latencyMs = Date.now() - startedAt;
-      throw wrapped;
+      throw stampRequest(wrapProviderError(err, 'sendPin'), {
+        url,
+        method,
+        requestBody: payload,
+        startedAt,
+      });
     }
   };
 
@@ -266,17 +285,22 @@ export const createAsiacellBeecellProvider = (http = axios) => {
         }),
       });
       const data = response?.data || {};
-      return {
-        status: response.status,
-        success: matchesSuccessRule(data, config),
-        message: data.message || '',
-        data,
-        latencyMs: Date.now() - startedAt,
-      };
+      return stampRequest(
+        {
+          status: response.status,
+          success: matchesSuccessRule(data, config),
+          message: data.message || '',
+          data,
+        },
+        { url, method, requestBody: payload, startedAt },
+      );
     } catch (err) {
-      const wrapped = wrapProviderError(err, 'verifyPin');
-      wrapped.latencyMs = Date.now() - startedAt;
-      throw wrapped;
+      throw stampRequest(wrapProviderError(err, 'verifyPin'), {
+        url,
+        method,
+        requestBody: payload,
+        startedAt,
+      });
     }
   };
 
@@ -293,6 +317,11 @@ export const createAsiacellBeecellProvider = (http = axios) => {
     );
     const sid = Number(serviceId || config?.serviceId || ASIACELL_DEFAULTS.serviceId);
     const hasServiceIdInUrl = /[?&]serviceId=/i.test(url);
+    const requestBody = {
+      msisdn: String(msisdn || '').trim(),
+      serviceId: sid,
+      requestId: requestId || null,
+    };
     const startedAt = Date.now();
     try {
       const response = await http.request({
@@ -311,18 +340,24 @@ export const createAsiacellBeecellProvider = (http = axios) => {
         }),
       });
       const data = response?.data || {};
-      return {
-        status: response.status,
-        msisdn: data.msisdn || String(msisdn || '').trim(),
-        subscriberStatus: data.status || 'Not Found',
-        isActive: data.status === 'Active',
-        data,
-        latencyMs: Date.now() - startedAt,
-      };
+      return stampRequest(
+        {
+          status: response.status,
+          success: true,
+          msisdn: data.msisdn || String(msisdn || '').trim(),
+          subscriberStatus: data.status || 'Not Found',
+          isActive: data.status === 'Active',
+          data,
+        },
+        { url, method, requestBody, startedAt },
+      );
     } catch (err) {
-      const wrapped = wrapProviderError(err, 'getSubscriberInfo');
-      wrapped.latencyMs = Date.now() - startedAt;
-      throw wrapped;
+      throw stampRequest(wrapProviderError(err, 'getSubscriberInfo'), {
+        url,
+        method,
+        requestBody,
+        startedAt,
+      });
     }
   };
 

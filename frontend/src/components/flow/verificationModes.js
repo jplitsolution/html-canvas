@@ -598,10 +598,10 @@ export function buildFlowPathSummary(verificationMode, flowConfig, { cgRedirectU
         { id: 'asiacell_js', label: 'Get Anti-Fraud JS API' },
         { id: 'asiacell_send_pin', label: 'Send PIN API' },
         { id: 'asiacell_verify_pin', label: 'Verify PIN API' },
-        { id: 'asiacell_info', label: 'Subscriber Info API' },
+        { id: 'asiacell_checksub', label: 'Checksub API' },
       ],
       edges: [],
-      note: 'Asiacell Beecell API mediator only — no WAP pages. Vendors call js / send-pin / verify-pin / info with vendor ID in the path.',
+      note: 'Asiacell Beecell API mediator only — no WAP pages. Vendors call js / send-pin / verify-pin / checksub. There is no subscribe API.',
     }
   }
 

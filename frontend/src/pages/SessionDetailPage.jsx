@@ -442,6 +442,39 @@ function ApiCallCard({ call, defaultOpen }) {
             </div>
           )}
 
+          {String(call.callType || '').startsWith('asiacell') && summary && (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-gray-50/70 p-3 rounded-lg border border-gray-100">
+              <div>
+                <p className="text-[10px] font-bold uppercase text-gray-400">operator</p>
+                <p className="text-xs font-semibold text-gray-800 mt-0.5">
+                  {summary.status || (summary.success === false ? 'FAILED' : 'SUCCESS')}
+                </p>
+              </div>
+              {summary.pinRequestId ? (
+                <div>
+                  <p className="text-[10px] font-bold uppercase text-gray-400">pinRequestId</p>
+                  <p className="text-xs font-semibold text-gray-800 mt-0.5 break-all">
+                    {summary.pinRequestId}
+                  </p>
+                </div>
+              ) : null}
+              {summary.trackerRequestId ? (
+                <div>
+                  <p className="text-[10px] font-bold uppercase text-gray-400">trackerRequestId</p>
+                  <p className="text-xs font-semibold text-gray-800 mt-0.5 break-all">
+                    {summary.trackerRequestId}
+                  </p>
+                </div>
+              ) : null}
+              {summary.message ? (
+                <div className="col-span-2">
+                  <p className="text-[10px] font-bold uppercase text-gray-400">message</p>
+                  <p className="text-xs font-semibold text-gray-800 mt-0.5">{summary.message}</p>
+                </div>
+              ) : null}
+            </div>
+          )}
+
           {summary.responseMessage && (
             <p className="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded-md p-2">
               {summary.responseMessage}
@@ -560,6 +593,29 @@ function ApiCallCard({ call, defaultOpen }) {
 function categorizeTimelineItem(item, apiCall) {
   const type = String(item.eventType || '').toUpperCase()
   const callType = String(apiCall?.callType || '').toLowerCase()
+
+  if (callType.includes('asiacell') && (callType.includes('get_js') || callType.includes('_js'))) {
+    return {
+      stepIndex: 1,
+      stepKey: 'LANDING',
+      stepTitle: 'Step 1: Landing & Anti-Fraud JS',
+      badge: 'HOME',
+      badgeColor: 'text-sky-700 bg-sky-50 border-sky-200',
+    }
+  }
+
+  if (
+    callType.includes('asiacell') &&
+    (callType.includes('send') || callType.includes('verify'))
+  ) {
+    return {
+      stepIndex: 3,
+      stepKey: 'VERIFICATION',
+      stepTitle: 'Step 3: OTP / PIN Verification & Billing Auth',
+      badge: 'OTP',
+      badgeColor: 'text-purple-700 bg-purple-50 border-purple-200',
+    }
+  }
 
   // 30m Checksub audit belongs to Step 4 (Outcome / Final verification)
   if (type === 'CHECKSUB_30M' || callType === 'delayed_checksub') {
@@ -1113,6 +1169,7 @@ function SessionDetailPage() {
                         call.callType === 'priority' ||
                         call.callType === 'vendor_postback' ||
                         call.callType === 'billing_callback' ||
+                        String(call.callType || '').startsWith('asiacell_') ||
                         idx === 0
                       }
                     />

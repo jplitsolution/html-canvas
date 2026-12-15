@@ -98,5 +98,7 @@ router.post('/asiacell/:campaignId/:vendorId/send-pin', publicRateLimit, flowCon
 router.post('/asiacell/:campaignId/:vendorId/verify-pin', publicRateLimit, flowController.asiacellExposeVerifyPin);
 router.get('/asiacell/:campaignId/:vendorId/info', publicRateLimit, flowController.asiacellExposeInfo);
 router.post('/asiacell/:campaignId/:vendorId/info', publicRateLimit, flowController.asiacellExposeInfo);
+router.get('/asiacell/:campaignId/:vendorId/checksub', publicRateLimit, flowController.asiacellExposeInfo);
+router.post('/asiacell/:campaignId/:vendorId/checksub', publicRateLimit, flowController.asiacellExposeInfo);
 
 export default router;

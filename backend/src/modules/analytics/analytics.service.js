@@ -59,6 +59,7 @@ export const createAnalyticsService = () => {
     }
     if (current) return current.toUpperCase();
     if (sub) return sub.toUpperCase();
+    if (!current && !sub && explicit) return explicit.toUpperCase();
     const code = body?.responseCode;
     if (code === '0' || code === 0) return 'SUCCESS';
     if (success === false) return 'FAILED';
@@ -892,6 +893,19 @@ export const createAnalyticsService = () => {
         } else {
           statusLabel = 'FAILED';
         }
+      } else if (String(row.callType || '').startsWith('asiacell_')) {
+        const nestedA = responseBody?.data ?? responseBody ?? {};
+        if (String(row.callType).includes('info') && (nestedA.status || responseBody?.status)) {
+          statusLabel = String(nestedA.status || responseBody.status);
+        } else if (
+          row.success === false ||
+          nestedA.success === false ||
+          responseBody?.success === false
+        ) {
+          statusLabel = 'FAILED';
+        } else if (row.success) {
+          statusLabel = 'SUCCESS';
+        }
       }
       return {
         id: row.id,
@@ -946,7 +960,17 @@ export const createAnalyticsService = () => {
                     requestBody?.serviceId || nested.serviceId || null,
                   subServiceId: requestBody?.subServiceId || null,
                 }
-              : null,
+              : String(row.callType || '').startsWith('asiacell_')
+                ? {
+                    message: nested.message || responseBody?.message || null,
+                    success: nested.success ?? responseBody?.success ?? row.success,
+                    pinRequestId: nested.pinRequestId || responseBody?.pinRequestId || null,
+                    trackerRequestId:
+                      nested.trackerRequestId || responseBody?.trackerRequestId || null,
+                    status: nested.status || responseBody?.status || null,
+                    isActive: nested.isActive ?? responseBody?.isActive ?? null,
+                  }
+                : null,
       };
     });
 

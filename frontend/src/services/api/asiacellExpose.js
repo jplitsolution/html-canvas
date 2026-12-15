@@ -6,6 +6,7 @@ export function buildAsiacellExposeUrls(origin, campaignId, vendorId) {
     jsUrl: `${base}/js`,
     sendPinUrl: `${base}/send-pin`,
     verifyPinUrl: `${base}/verify-pin`,
+    checksubUrl: `${base}/checksub`,
     infoUrl: `${base}/info`,
   }
 }
@@ -35,7 +36,7 @@ export function buildAsiacellExposeMarkdownGuide({
 3. **Send PIN:** When the user submits their MSISDN (\`96477...\`), call \`POST ${urls.sendPinUrl}\` with \`msisdn\`, \`trackerRequestId\`, exact raw \`antiFrauduniqId\`, and your \`click_id\`.
    - If \`script\` is also returned in \`send-pin\`, execute it in the browser.
 4. **Verify PIN:** When the user enters the SMS PIN, call \`POST ${urls.verifyPinUrl}\` with \`msisdn\`, \`pin\`, \`pinRequestId\`, and \`visitId\`.
-5. **Live Status Check (Optional):** Call \`GET ${urls.infoUrl}?msisdn=9647700000000\` to check live Beecell status (\`Active\`, \`Inactive\`, \`Unsubscriber\`, \`Not Found\`).
+5. **Checksub:** Call \`GET ${urls.checksubUrl}?msisdn=9647700000000\` to ask the operator if this MSISDN is already subscribed. There is no separate subscription API — only send PIN, verify PIN, and checksub.
 
 ---
 
@@ -126,10 +127,12 @@ curl -s -X POST '${urls.verifyPinUrl}' \\
 
 ---
 
-## 4. Check Live Subscriber Status
+## 4. Checksub
+
+Asks the operator whether the MSISDN is already active. This flow has no subscribe API.
 
 \`\`\`bash
-curl -s -X GET '${urls.infoUrl}?msisdn=9647700000000' \\
+curl -s -X GET '${urls.checksubUrl}?msisdn=9647700000000' \\
   -H 'Accept: application/json'
 \`\`\`
 
