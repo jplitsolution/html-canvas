@@ -1,0 +1,116 @@
+/* Modern studio overrides for GrapesJS (matching ddd) */
+.tc-builder .gjs-editor {
+  background: transparent !important;
+  border: none !important;
+}
+
+.tc-builder .gjs-cv-canvas {
+  top: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  background: transparent !important;
+}
+
+.tc-builder .gjs-frame-wrapper {
+  background: #ffffff;
+  margin: 0 auto;
+  min-height: 100%;
+  box-shadow: var(--shadow-lg);
+  border-radius: 8px;
+  transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Hide default GrapesJS panels & badges */
+.tc-builder .gjs-pn-panels,
+.tc-builder .gjs-pn-commands,
+.tc-builder .gjs-pn-options,
+.tc-builder .gjs-badge,
+.tc-builder .gjs-com-badge,
+.tc-builder .gjs-off-prv {
+  display: none !important;
+}
+
+.tc-builder .gjs-toolbar {
+  display: flex !important;
+  opacity: 1 !important;
+  background: #111827;
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+  z-index: 50;
+}
+
+.tc-builder .gjs-selected {
+  outline: 2px solid #6366f1 !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.15) !important;
+}
+
+.tc-builder .gjs-hovered {
+  outline: 1.5px dashed #818cf8 !important;
+  outline-offset: 1px;
+}
+
+/* Light theme overrides for GrapesJS Style / Trait / Layer / Block managers */
+.tc-builder .gjs-one-bg {
+  background-color: var(--bg-elevated) !important;
+}
+.tc-builder .gjs-two-color {
+  color: var(--fg) !important;
+}
+.tc-builder .gjs-three-bg {
+  background-color: var(--bg-subtle) !important;
+}
+.tc-builder .gjs-four-color,
+.tc-builder .gjs-four-color-h:hover {
+  color: var(--accent) !important;
+}
+
+.tc-builder .gjs-block {
+  width: calc(50% - 8px);
+  min-height: 68px;
+  margin: 4px;
+  padding: 8px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--fg);
+  font-size: 11px;
+  font-weight: 500;
+  box-shadow: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.tc-builder .gjs-block:hover {
+  border-color: var(--accent);
+  background: var(--accent-muted);
+  color: var(--accent);
+}
+.tc-builder .gjs-block-category .gjs-title {
+  background: transparent !important;
+  border-bottom: 1px solid var(--border) !important;
+  color: var(--fg-muted) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 8px 10px !important;
+}
+
+.tc-builder .gjs-sm-sector-title,
+.tc-builder .gjs-trt-header {
+  background: var(--bg-subtle) !important;
+  border-bottom: 1px solid var(--border) !important;
+  color: var(--fg) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+.tc-builder .gjs-field {
+  background: var(--bg-base) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 6px !important;
+  color: var(--fg) !important;
+}
+.tc-builder .gjs-field input,
+.tc-builder .gjs-field select {
+  color: var(--fg) !important;
+}

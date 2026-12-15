@@ -4,6 +4,7 @@ import morgan from 'morgan';
 import { env } from './config/env.js';
 import { registerRoutes } from './routes/index.js';
 import { errorHandler } from './common/middleware/error.middleware.js';
+import { UPLOADS_DIR } from './modules/uploads/uploads.routes.js';
 
 export function createApp() {
   const app = express();
@@ -25,8 +26,10 @@ export function createApp() {
   );
 
   app.use(morgan(env.nodeEnv === 'production' ? 'combined' : 'dev'));
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '5mb' }));
   app.use(express.urlencoded({ extended: true }));
+
+  app.use('/api/media', express.static(UPLOADS_DIR));
 
   app.get(['/api', '/api/health'], (_req, res) => {
     res.json({ ok: true, service: 'wap-server', env: env.nodeEnv });
