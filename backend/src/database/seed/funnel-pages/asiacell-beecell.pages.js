@@ -352,7 +352,7 @@ export const asiacellBeecellPages = {
 `,
   },
 
-  // Step 2 (OTP) - PIN verification
+  // Step 2 (OTP) - Shared 2-step (Mobile Number + PIN verification) for MSISDN/OTP-first & Show-HOME-first
   [CampaignPageType.OTP]: {
     css: asiacellWellnessCss,
     html: `
@@ -360,6 +360,33 @@ export const asiacellBeecellPages = {
   <div class="wjo-card">
     <img src="/templates/wellness-jo/logo.png" alt="Wellness 360" class="wjo-logo" />
     <img src="/templates/wellness-jo/illustration.png" alt="Fitness Illustration" class="wjo-illustration" />
+
+    <div data-otp-step="1" class="wjo-step-1">
+      <div class="wjo-title-wrap">
+        <h2 class="wjo-title">أدخل رقم هاتفك لبدء رحلتك في عالم اللياقة البدنية</h2>
+        <div class="wjo-divider"><span class="wjo-divider-dot"></span></div>
+      </div>
+
+      <div class="wjo-phone-wrap">
+        <span class="wjo-country-code" data-country-code="+964">+964</span>
+        <input
+          class="wjo-phone-input"
+          data-otp-field="phone"
+          data-country-code="+964"
+          data-input-restriction="numbers"
+          type="tel"
+          inputmode="numeric"
+          maxlength="13"
+          placeholder="77x xxx xxxx"
+          dir="ltr"
+        />
+      </div>
+
+      <div data-otp-slot="error" class="wjo-error"></div>
+      <div data-otp-slot="status" class="wjo-status"></div>
+
+      <button type="button" data-otp-action="send" class="wjo-btn">اشترك</button>
+    </div>
 
     <div data-otp-step="2" class="wjo-step-2">
       <div class="wjo-title-wrap">

@@ -3,9 +3,11 @@ import { getRepository } from '../../database/index.js';
 import { Campaign } from '../../database/entities/campaign.entity.js';
 import { ApiConfig } from '../../database/entities/api-config.entity.js';
 import { ApiCallType } from '../../database/entities/api-call-log.entity.js';
-import { Visit } from '../../database/entities/visit.entity.js';
+import { Visit, VisitStatus } from '../../database/entities/visit.entity.js';
+import { VisitEventType } from '../../database/entities/visit-event.entity.js';
 import { redisService } from '../../common/services/redis.service.js';
 import { apiCallLogService } from './api-call-log.service.js';
+import { analyticsService } from '../analytics/analytics.service.js';
 import { postbackService } from '../partners/postback.service.js';
 import { affiliateRcidFromVisit } from '../partners/helpers/postback-template.js';
 import {
@@ -199,6 +201,27 @@ export const asiacellBeecellService = {
         latencyMs: result.latencyMs,
       });
 
+      if (visitId) {
+        const parsedVisitId = Number(visitId);
+        try {
+          if (msisdn) {
+            await getRepository(Visit).update(
+              { id: parsedVisitId },
+              { phone: msisdn },
+            );
+          }
+          await analyticsService.logEvent(parsedVisitId, VisitEventType.OTP_SEND, {
+            source: 'asiacell_beecell',
+            phone: msisdn,
+            success: result.success,
+            pinRequestId: result.pinRequestId || null,
+            error: result.success ? null : result.message,
+          });
+        } catch (logErr) {
+          console.warn('[AsiacellBeecell] sendPin visit log warning:', logErr?.message);
+        }
+      }
+
       return {
         success: result.success,
         message: result.message,
@@ -256,6 +279,30 @@ export const asiacellBeecellService = {
         errorMessage: result.success ? null : result.message,
         latencyMs: result.latencyMs,
       });
+
+      if (visitId) {
+        const parsedVisitId = Number(visitId);
+        try {
+          if (result.success) {
+            await getRepository(Visit).update(
+              { id: parsedVisitId },
+              {
+                ...(msisdn ? { phone: msisdn } : {}),
+                otpVerified: true,
+              },
+            );
+          }
+          await analyticsService.logEvent(parsedVisitId, VisitEventType.OTP_VERIFY, {
+            source: 'asiacell_beecell',
+            phone: msisdn,
+            success: result.success,
+            pinRequestId: pinRequestId || null,
+            error: result.success ? null : result.message,
+          });
+        } catch (logErr) {
+          console.warn('[AsiacellBeecell] verifyPin visit log warning:', logErr?.message);
+        }
+      }
 
       if (result.success) {
         try {
@@ -329,6 +376,25 @@ export const asiacellBeecellService = {
 
     // Confirm conversion only when Beecell live /info returns "Active" ("confirm pe")
     if (result.isActive) {
+      if (visitId) {
+        const parsedVisitId = Number(visitId);
+        try {
+          await getRepository(Visit).update(
+            { id: parsedVisitId },
+            {
+              ...(result.msisdn ? { phone: result.msisdn } : {}),
+              visitStatus: VisitStatus.SUBSCRIBED,
+            },
+          );
+          await analyticsService.logEvent(parsedVisitId, VisitEventType.SUBSCRIBED, {
+            source: 'asiacell_beecell',
+            phone: result.msisdn,
+            status: result.subscriberStatus,
+          });
+        } catch (logErr) {
+          console.warn('[AsiacellBeecell] info visit log warning:', logErr?.message);
+        }
+      }
       const dedupKey = `asiacell:confirmed:${visitId || result.msisdn}`;
       const acquired = await redisService.setNx(dedupKey, '1', 86400 * 7).catch(() => true);
       if (acquired) {
