@@ -204,10 +204,13 @@ export const asiacellBeecellService = {
       if (visitId) {
         const parsedVisitId = Number(visitId);
         try {
-          if (msisdn) {
+          const visitUpdate = {};
+          if (msisdn) visitUpdate.phone = msisdn;
+          if (result.success) visitUpdate.visitStatus = VisitStatus.OTP_SHOWN;
+          if (Object.keys(visitUpdate).length > 0) {
             await getRepository(Visit).update(
               { id: parsedVisitId },
-              { phone: msisdn },
+              visitUpdate,
             );
           }
           await analyticsService.logEvent(parsedVisitId, VisitEventType.OTP_SEND, {
@@ -224,7 +227,9 @@ export const asiacellBeecellService = {
 
       return {
         success: result.success,
-        message: result.message,
+        message:
+          result.message ||
+          (result.success ? 'PIN sent successfully' : 'Failed to send PIN'),
         pinRequestId: result.pinRequestId,
         script: result.script,
       };
@@ -288,7 +293,7 @@ export const asiacellBeecellService = {
               { id: parsedVisitId },
               {
                 ...(msisdn ? { phone: msisdn } : {}),
-                otpVerified: true,
+                otpVerifiedAt: new Date(),
               },
             );
           }
@@ -326,7 +331,11 @@ export const asiacellBeecellService = {
 
       return {
         success: result.success,
-        message: result.message,
+        message:
+          result.message ||
+          (result.success
+            ? 'PIN verified successfully'
+            : 'PIN verification failed'),
       };
     } catch (err) {
       await safeLogCall({

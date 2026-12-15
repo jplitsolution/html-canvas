@@ -88,8 +88,7 @@ export function setupAsiacellBindings(
     currentSession = {
       ...currentSession,
       trackerRequestId: res.trackerRequestId,
-      // Exact raw value — do NOT trim
-      antiFrauduniqId: res.antiFrauduniqId,
+      antiFrauduniqId: String(res.antiFrauduniqId).trim(),
       pinRequestId: null,
     }
     executeProviderScript(res.script)
@@ -165,13 +164,14 @@ export function setupAsiacellBindings(
       btn.disabled = true
       setSlot(shadow, '[data-otp-slot="error"]', '')
       try {
-        const session = await ensureJsSession(false)
+        // Resend or subsequent send must fetch a fresh Anti-Fraud JS session
+        const session = await ensureJsSession(Boolean(currentSession.pinRequestId))
         const res = await sendAsiacellPin({
           campaignId,
           visitId: visitIdRef?.current,
           msisdn,
           trackerRequestId: session.trackerRequestId,
-          antiFrauduniqId: session.antiFrauduniqId,
+          antiFrauduniqId: String(session.antiFrauduniqId || '').trim(),
         })
         if (!res?.success || !res?.pinRequestId) {
           setSlot(

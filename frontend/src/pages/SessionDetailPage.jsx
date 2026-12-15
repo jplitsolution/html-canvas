@@ -214,6 +214,22 @@ function eventDescription(eventType) {
       return 'Inbound Orange BF vendor OTP Verify request.'
     case 'API_ORANGE_BF_EXPOSE_UNSUB_IN':
       return 'Inbound Orange BF vendor Unsubscribe request.'
+    case 'API_ASIACELL_GET_JS':
+      return 'Asiacell Beecell Anti-Fraud JS session fetch.'
+    case 'API_ASIACELL_SEND_PIN':
+      return 'Asiacell Beecell SMS PIN dispatch call.'
+    case 'API_ASIACELL_VERIFY_PIN':
+      return 'Asiacell Beecell PIN verification call.'
+    case 'API_ASIACELL_USER_INFO':
+      return 'Asiacell Beecell live subscriber /info status check.'
+    case 'API_ASIACELL_EXPOSE_JS_IN':
+      return 'Inbound Asiacell vendor Get JS request.'
+    case 'API_ASIACELL_EXPOSE_SEND_IN':
+      return 'Inbound Asiacell vendor Send PIN request.'
+    case 'API_ASIACELL_EXPOSE_VERIFY_IN':
+      return 'Inbound Asiacell vendor Verify PIN request.'
+    case 'API_ASIACELL_EXPOSE_INFO_IN':
+      return 'Inbound Asiacell vendor Subscriber Info request.'
     case 'CALLBACK_RECEIVED':
       return 'Billing / operator callback received.'
     case 'POSTBACK_PENDING':
@@ -375,7 +391,8 @@ function ApiCallCard({ call, defaultOpen }) {
           {(call.callType === 'checksub' ||
             call.callType === 'priority' ||
             call.callType === 'subscribe' ||
-            String(call.callType || '').startsWith('orange_bf')) && (
+            String(call.callType || '').startsWith('orange_bf') ||
+            String(call.callType || '').startsWith('asiacell_')) && (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-gray-50/70 p-3 rounded-lg border border-gray-100">
               {call.callType === 'priority' && summary.priority != null && (
                 <div>
@@ -599,7 +616,13 @@ function categorizeTimelineItem(item, apiCall) {
     type.includes('CONFIRM_CLICK') ||
     callType.includes('otp') ||
     callType.includes('dcb') ||
-    callType.includes('pincode')
+    callType.includes('pincode') ||
+    callType === 'asiacell_get_js' ||
+    callType === 'asiacell_send_pin' ||
+    callType === 'asiacell_verify_pin' ||
+    callType.startsWith('asiacell_expose_js') ||
+    callType.startsWith('asiacell_expose_send') ||
+    callType.startsWith('asiacell_expose_verify')
   ) {
     return {
       stepIndex: 3,

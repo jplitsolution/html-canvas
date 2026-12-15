@@ -142,9 +142,10 @@ export const createAsiacellBeecellProvider = (http = axios) => {
         success: matchesSuccessRule(data, config),
         trackerCode: data.trackerCode || null,
         trackerRequestId: data.trackerRequestId || null,
-        // Preserve raw antiFrauduniqId (leading/trailing spaces MUST NOT be trimmed)
         antiFrauduniqId:
-          data.antiFrauduniqId !== undefined ? data.antiFrauduniqId : null,
+          data.antiFrauduniqId !== undefined && data.antiFrauduniqId !== null
+            ? String(data.antiFrauduniqId).trim()
+            : null,
         script: data.script ?? null,
         data,
         latencyMs: Date.now() - startedAt,
@@ -172,13 +173,12 @@ export const createAsiacellBeecellProvider = (http = axios) => {
     const rawAntiFraud =
       antiFrauduniqId === undefined || antiFrauduniqId === null
         ? ''
-        : String(antiFrauduniqId);
+        : String(antiFrauduniqId).trim();
     const cleanMsisdn = String(msisdn || '').trim();
     const cleanTracker = String(trackerRequestId || '').trim();
     const fallbackPayload = {
       msisdn: cleanMsisdn,
       trackerRequestId: cleanTracker,
-      // Exact raw value from Get JS — never trim spaces
       antiFrauduniqId: rawAntiFraud,
     };
     const payload = renderBodyTemplate(

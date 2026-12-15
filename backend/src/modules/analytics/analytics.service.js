@@ -871,6 +871,14 @@ export const createAnalyticsService = () => {
       } else if (row.callType === 'subscribe') {
         statusLabel =
           checksubStatusLabel(responseBody, row.success) || statusLabel;
+      } else if (String(row.callType || '').startsWith('asiacell_')) {
+        if (responseBody?.status && typeof responseBody.status === 'string') {
+          statusLabel = String(responseBody.status).toUpperCase();
+        } else if (row.success) {
+          statusLabel = 'SUCCESS';
+        } else {
+          statusLabel = 'FAILED';
+        }
       } else if (String(row.callType || '').startsWith('orange_bf_')) {
         const nestedBf = responseBody?.data ?? responseBody ?? {};
         if (nestedBf.subscriptionStatus) {
@@ -917,7 +925,8 @@ export const createAnalyticsService = () => {
                 row.callType === 'otp_expose_send_in' ||
                 row.callType === 'otp_expose_verify_in' ||
                 row.callType === 'subscribe' ||
-                String(row.callType || '').startsWith('orange_bf_')
+                String(row.callType || '').startsWith('orange_bf_') ||
+                String(row.callType || '').startsWith('asiacell_')
               ? {
                   response: nested.response ?? null,
                   responseCode:

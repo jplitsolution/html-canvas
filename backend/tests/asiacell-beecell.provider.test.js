@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAsiacellBeecellProvider } from '../src/modules/flow/asiacell-beecell.provider.js';
 
-test('getJs preserves leading/trailing spaces in antiFrauduniqId and forwards customer IP', async () => {
+test('getJs trims leading/trailing spaces in antiFrauduniqId and forwards customer IP', async () => {
   let capturedReq = null;
   const mockHttp = {
     request: async (req) => {
@@ -31,10 +31,10 @@ test('getJs preserves leading/trailing spaces in antiFrauduniqId and forwards cu
   assert.equal(capturedReq.headers['X-Request-ID'], 'req-1');
   // Enforces minimum 15000ms timeout
   assert.equal(capturedReq.timeout, 15000);
-  assert.equal(res.antiFrauduniqId, ' ssk0123456789 ');
+  assert.equal(res.antiFrauduniqId, 'ssk0123456789');
 });
 
-test('sendPin forwards exact raw antiFrauduniqId without trimming and handles HTTP 200 success=false', async () => {
+test('sendPin trims antiFrauduniqId and handles HTTP 200 success=false', async () => {
   let capturedReq = null;
   const mockHttp = {
     request: async (req) => {
@@ -62,7 +62,7 @@ test('sendPin forwards exact raw antiFrauduniqId without trimming and handles HT
     },
   );
 
-  assert.equal(capturedReq.data.antiFrauduniqId, ' ssk0123456789 ');
+  assert.equal(capturedReq.data.antiFrauduniqId, 'ssk0123456789');
   assert.equal(res.success, false);
   assert.equal(res.pinRequestId, null);
 });
