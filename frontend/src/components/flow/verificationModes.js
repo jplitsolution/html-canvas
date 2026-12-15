@@ -419,26 +419,66 @@ export function buildDefaultFlow(mode, { entryPage, afterIdentity, afterOtp } = 
         edges: [],
       }
     }
+    const dcbEntry = entry === 'HOME' ? 'HOME' : 'OTP'
+    const dcbEdges = [
+      flowEdge('HOME', 'OTP', 'PIN_REQUESTED'),
+      flowEdge('HOME', 'LOW_BALANCE', 'LOW_BALANCE'),
+      flowEdge('HOME', 'BLOCKED', 'BLOCKED'),
+      flowEdge('HOME', 'ERROR', 'ERROR'),
+      flowEdge('OTP', 'INPROGRESS', 'PIN_CONFIRMED'),
+      flowEdge('INPROGRESS', 'THANKYOU', 'ACTIVATED'),
+      flowEdge('INPROGRESS', 'LOW_BALANCE', 'LOW_BALANCE'),
+      flowEdge('INPROGRESS', 'ERROR', 'ERROR'),
+    ]
+    if (dcbEntry === 'OTP') {
+      dcbEdges.unshift(flowEdge('OTP', 'HOME', 'MSISDN_CHECKED'))
+    } else {
+      dcbEdges.splice(1, 0, flowEdge('HOME', 'THANKYOU', 'ENTITLED'))
+    }
     return {
       version: 1,
-      entryPage: 'OTP',
+      entryPage: dcbEntry,
       startConfig: defaultStartConfig('UNIVERSE_DCB'),
       nodes: [
         { ...otpNode, position: { ...DCB_PAGE_POSITIONS.OTP } },
         { ...homeNode, position: { ...DCB_PAGE_POSITIONS.HOME } },
         ...DCB_OUTCOME_NODES.map((node) => ({ ...node })),
       ],
-      edges: [
-        flowEdge('OTP', 'HOME', 'MSISDN_CHECKED'),
-        flowEdge('HOME', 'OTP', 'PIN_REQUESTED'),
-        flowEdge('HOME', 'LOW_BALANCE', 'LOW_BALANCE'),
-        flowEdge('HOME', 'BLOCKED', 'BLOCKED'),
-        flowEdge('HOME', 'ERROR', 'ERROR'),
-        flowEdge('OTP', 'INPROGRESS', 'PIN_CONFIRMED'),
-        flowEdge('INPROGRESS', 'THANKYOU', 'ACTIVATED'),
-        flowEdge('INPROGRESS', 'LOW_BALANCE', 'LOW_BALANCE'),
-        flowEdge('INPROGRESS', 'ERROR', 'ERROR'),
-      ],
+      edges: dcbEdges,
+    }
+  }
+
+  if (normalized === 'ASIACELL_BEECELL') {
+    if (apiExpose) {
+      return {
+        version: 1,
+        entryPage: 'API_EXPOSE',
+        startConfig: defaultStartConfig('ASIACELL_BEECELL'),
+        nodes: [],
+        edges: [],
+      }
+    }
+    if (entry === 'OTP') {
+      return {
+        version: 1,
+        entryPage: 'OTP',
+        startConfig: defaultStartConfig('ASIACELL_BEECELL'),
+        nodes: [
+          { id: 'OTP', pageType: 'OTP', position: { x: 220, y: 160 } },
+          { id: 'INPROGRESS', pageType: 'INPROGRESS', position: { x: 560, y: 160 } },
+          { id: 'THANKYOU', pageType: 'THANKYOU', position: { x: 880, y: 160 } },
+          { id: 'BLOCKED', pageType: 'BLOCKED', position: { x: 880, y: 300 } },
+          { id: 'ERROR', pageType: 'ERROR', position: { x: 880, y: 440 } },
+        ],
+        edges: [
+          flowEdge('OTP', 'INPROGRESS', 'OTP_VERIFIED'),
+          flowEdge('OTP', 'THANKYOU', 'ACTIVATED'),
+          flowEdge('OTP', 'BLOCKED', 'BLOCKED'),
+          flowEdge('OTP', 'ERROR', 'ERROR'),
+          flowEdge('INPROGRESS', 'THANKYOU', 'ACTIVATED'),
+          flowEdge('INPROGRESS', 'ERROR', 'ERROR'),
+        ],
+      }
     }
   }
 

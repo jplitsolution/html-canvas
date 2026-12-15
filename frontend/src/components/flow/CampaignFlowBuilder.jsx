@@ -43,6 +43,7 @@ import useStore from '../../store/useStore'
 import { PAGE_TYPE_LABELS } from '../../services/api/campaigns'
 import { campaignEditPath } from '../../utils/routes'
 import FlowCampaignSettings from './FlowCampaignSettings'
+import FlowLandingOptions from './FlowLandingOptions'
 
 const nodeTypes = { pageNode: PageNode, startEndNode: StartEndNode }
 
@@ -806,180 +807,21 @@ function CampaignFlowBuilder({
           </div>
         </div>
 
-        {mode === 'OTP_ONLY' && (
-          <>
-            <div>
-              <p className="text-xs font-medium text-fg mb-2">Landing page</p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {[
-                  {
-                    id: 'HOME',
-                    title: 'HOME first',
-                    hint: 'Show intro, then OTP, then HOME packs.',
-                  },
-                  {
-                    id: 'OTP',
-                    title: 'OTP first',
-                    hint: 'Skip HOME on landing — PIN first, then HOME packs.',
-                  },
-                  {
-                    id: 'API_EXPOSE',
-                    title: 'API expose',
-                    hint: 'No WAP pages — expose public OTP send/verify URLs.',
-                  },
-                ].map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => handleEntryPageChange(opt.id)}
-                    className={`text-left rounded-lg border px-3.5 py-3 transition-colors ${
-                      entryPage === opt.id
-                        ? 'border-accent bg-accent-muted/40 ring-1 ring-accent/30'
-                        : 'border-border bg-bg-elevated hover:border-fg-subtle/40'
-                    }`}
-                  >
-                    <p className="text-sm font-semibold text-fg">{opt.title}</p>
-                    <p className="text-[11px] text-fg-muted mt-1 leading-snug">{opt.hint}</p>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {!showApiExpose && (
-              <div>
-                <p className="text-xs font-medium text-fg mb-2">After OTP verified</p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleAfterIdentityChange('HOME')}
-                    className={`text-left rounded-lg border px-3.5 py-3 transition-colors ${
-                      afterIdentity === 'HOME' || afterIdentity === 'CONFIRM'
-                        ? 'border-accent bg-accent-muted/40 ring-1 ring-accent/30'
-                        : 'border-border bg-bg-elevated hover:border-fg-subtle/40'
-                    }`}
-                  >
-                    <p className="text-sm font-semibold text-fg">HOME page</p>
-                    <p className="text-[11px] text-fg-muted mt-1 leading-snug">
-                      Pack / subscribe CTAs on HOME after PIN.
-                    </p>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleAfterIdentityChange('THANKYOU')}
-                    className={`text-left rounded-lg border px-3.5 py-3 transition-colors ${
-                      afterIdentity === 'THANKYOU'
-                        ? 'border-accent bg-accent-muted/40 ring-1 ring-accent/30'
-                        : 'border-border bg-bg-elevated hover:border-fg-subtle/40'
-                    }`}
-                  >
-                    <p className="text-sm font-semibold text-fg">Skip HOME</p>
-                    <p className="text-[11px] text-fg-muted mt-1 leading-snug">
-                      PIN verify → Thank you / portal (no pack page).
-                    </p>
-                  </button>
-                </div>
-              </div>
-            )}
-          </>
-        )}
-
-        {(mode === 'UNIVERSE_DCB' || mode === 'ASIACELL_BEECELL') && (
-          <div>
-            <p className="text-xs font-medium text-fg mb-2">Delivery</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleEntryPageChange(mode === 'ASIACELL_BEECELL' ? 'HOME' : 'OTP')}
-                className={`text-left rounded-lg border px-3.5 py-3 transition-colors ${
-                  !isApiExposeEntry(entryPage)
-                    ? 'border-accent bg-accent-muted/40 ring-1 ring-accent/30'
-                    : 'border-border bg-bg-elevated hover:border-fg-subtle/40'
-                }`}
-              >
-                <p className="text-sm font-semibold text-fg">WAP funnel</p>
-                <p className="text-[11px] text-fg-muted mt-1 leading-snug">
-                  {mode === 'ASIACELL_BEECELL'
-                    ? 'Full pages: Get JS → number → Send PIN → Verify PIN → /info.'
-                    : 'Full pages: number → pack → PIN → activation poll.'}
-                </p>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleEntryPageChange('API_EXPOSE')}
-                className={`text-left rounded-lg border px-3.5 py-3 transition-colors ${
-                  isApiExposeEntry(entryPage)
-                    ? 'border-accent bg-accent-muted/40 ring-1 ring-accent/30'
-                    : 'border-border bg-bg-elevated hover:border-fg-subtle/40'
-                }`}
-              >
-                <p className="text-sm font-semibold text-fg">API expose</p>
-                <p className="text-[11px] text-fg-muted mt-1 leading-snug">
-                  {mode === 'ASIACELL_BEECELL'
-                    ? 'No pages — vendor calls js / send-pin / verify-pin / info APIs.'
-                    : 'No pages — vendor calls billing PIN request / confirm / status APIs.'}
-                </p>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {showApiExpose && (
-          <p className="text-[11px] text-fg-muted">
-            {mode === 'UNIVERSE_DCB'
-              ? 'Vendor billing PIN APIs are in the Vendors tab. Configure Universe DCB in Campaign API.'
-              : mode === 'ASIACELL_BEECELL'
-                ? 'Vendor Asiacell Beecell APIs are in the Vendors tab. Configure Beecell Gateway in Campaign API.'
-                : 'Vendor send/verify APIs are in the Vendors tab. Configure Partner OTP in Campaign API.'}
-          </p>
-        )}
+        <FlowLandingOptions
+          mode={mode}
+          entryPage={entryPage}
+          afterIdentity={afterIdentity}
+          onEntryPageChange={handleEntryPageChange}
+          onAfterIdentityChange={handleAfterIdentityChange}
+          disabled={isLocked}
+        />
 
         {(mode === 'HEADER_INJECTION' || mode === 'BOTH') && (
-          <div>
-            <p className="text-xs font-medium text-fg mb-2">
-              {mode === 'BOTH' ? 'After number resolved (HE or OTP)' : 'After HE resolved'}
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleAfterIdentityChange('HOME')}
-                className={`text-left rounded-lg border px-3.5 py-3 transition-colors ${
-                  afterIdentity === 'HOME' || afterIdentity === 'CONFIRM'
-                    ? 'border-accent bg-accent-muted/40 ring-1 ring-accent/30'
-                    : 'border-border bg-bg-elevated hover:border-fg-subtle/40'
-                }`}
-              >
-                <p className="text-sm font-semibold text-fg">HOME page</p>
-                <p className="text-[11px] text-fg-muted mt-1 leading-snug">
-                  Show HOME with pack / subscribe CTAs.
-                </p>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleAfterIdentityChange('THANKYOU')}
-                className={`text-left rounded-lg border px-3.5 py-3 transition-colors ${
-                  afterIdentity === 'THANKYOU'
-                    ? 'border-accent bg-accent-muted/40 ring-1 ring-accent/30'
-                    : 'border-border bg-bg-elevated hover:border-fg-subtle/40'
-                }`}
-              >
-                <p className="text-sm font-semibold text-fg">Skip HOME</p>
-                <p className="text-[11px] text-fg-muted mt-1 leading-snug">
-                  Number resolved → Thank you / portal (no pack page).
-                </p>
-              </button>
-            </div>
-            {mode === 'HEADER_INJECTION' && (
-              <p className="text-[11px] text-fg-muted mt-2 leading-snug">
-                If HE finds no number → Error page (and fail/CG URL if set). OTP is not used in
-                this mode.
-              </p>
-            )}
-            {mode === 'BOTH' && (
-              <p className="text-[11px] text-fg-muted mt-2 leading-snug">
-                HE miss still opens OTP first, then this same HOME / Skip HOME choice.
-              </p>
-            )}
-          </div>
+          <p className="text-[11px] text-fg-muted leading-snug">
+            {mode === 'HEADER_INJECTION'
+              ? 'If HE finds no number → Error page (and fail/CG URL if set). OTP is not used in this mode.'
+              : 'HE miss still opens OTP first, then this same HOME / Skip HOME choice.'}
+          </p>
         )}
 
         {isNullIdentityMode(mode) && (

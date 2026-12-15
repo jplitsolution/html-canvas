@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Workflow, ArrowRight, GitBranch, Lock, Unlock } from 'lucide-react'
 import Button from '../ui/Button'
+import FlowLandingOptions from './FlowLandingOptions'
 import { PAGE_TYPE_LABELS } from '../../services/api/campaigns'
 import { orangeBfPageLabel } from './CampaignFlowBuilder'
 import {
@@ -264,196 +265,20 @@ function CampaignFlowSummary({ campaign, onSaveMode }) {
           </div>
         </div>
 
-        {draftMode === 'OTP_ONLY' && (
-          <>
-            <div>
-              <p className="text-xs font-medium text-fg mb-2">Landing page</p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDraftEntry('HOME')}
-                  className={`text-left rounded-lg border px-3.5 py-3 transition-colors ${
-                    draftEntry === 'HOME'
-                      ? 'border-accent bg-accent-muted/40 ring-1 ring-accent/30'
-                      : 'border-border bg-bg-elevated hover:border-fg-subtle/40'
-                  }`}
-                >
-                  <p className="text-sm font-semibold text-fg">HOME first</p>
-                  <p className="text-[11px] text-fg-muted mt-1 leading-snug">
-                    Show intro, then OTP, then HOME packs.
-                  </p>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDraftEntry('OTP')}
-                  className={`text-left rounded-lg border px-3.5 py-3 transition-colors ${
-                    draftEntry === 'OTP'
-                      ? 'border-accent bg-accent-muted/40 ring-1 ring-accent/30'
-                      : 'border-border bg-bg-elevated hover:border-fg-subtle/40'
-                  }`}
-                >
-                  <p className="text-sm font-semibold text-fg">OTP first</p>
-                  <p className="text-[11px] text-fg-muted mt-1 leading-snug">
-                    Skip HOME on landing — PIN first, then HOME packs.
-                  </p>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDraftEntry('API_EXPOSE')}
-                  className={`text-left rounded-lg border px-3.5 py-3 transition-colors ${
-                    draftEntry === 'API_EXPOSE'
-                      ? 'border-accent bg-accent-muted/40 ring-1 ring-accent/30'
-                      : 'border-border bg-bg-elevated hover:border-fg-subtle/40'
-                  }`}
-                >
-                  <p className="text-sm font-semibold text-fg">API expose</p>
-                  <p className="text-[11px] text-fg-muted mt-1 leading-snug">
-                    No WAP pages — expose public OTP send/verify URLs.
-                  </p>
-                </button>
-              </div>
-            </div>
+        <FlowLandingOptions
+          mode={draftMode}
+          entryPage={draftEntry}
+          afterIdentity={draftAfterIdentity}
+          onEntryPageChange={setDraftEntry}
+          onAfterIdentityChange={setDraftAfterIdentity}
+          disabled={isLocked}
+        />
 
-            {!isApiExposeEntry(draftEntry) && (
-              <div>
-                <p className="text-xs font-medium text-fg mb-2">After OTP verified</p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setDraftAfterIdentity('HOME')}
-                    className={`text-left rounded-lg border px-3.5 py-3 transition-colors ${
-                      draftAfterIdentity === 'HOME' || draftAfterIdentity === 'CONFIRM'
-                        ? 'border-accent bg-accent-muted/40 ring-1 ring-accent/30'
-                        : 'border-border bg-bg-elevated hover:border-fg-subtle/40'
-                    }`}
-                  >
-                    <p className="text-sm font-semibold text-fg">HOME page</p>
-                    <p className="text-[11px] text-fg-muted mt-1 leading-snug">
-                      Pack / subscribe CTAs on HOME after PIN.
-                    </p>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDraftAfterIdentity('THANKYOU')}
-                    className={`text-left rounded-lg border px-3.5 py-3 transition-colors ${
-                      draftAfterIdentity === 'THANKYOU'
-                        ? 'border-accent bg-accent-muted/40 ring-1 ring-accent/30'
-                        : 'border-border bg-bg-elevated hover:border-fg-subtle/40'
-                    }`}
-                  >
-                    <p className="text-sm font-semibold text-fg">Skip HOME</p>
-                    <p className="text-[11px] text-fg-muted mt-1 leading-snug">
-                      PIN verify → Thank you / portal (no pack page).
-                    </p>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {showOtpApiExposeDocs && (
-              <p className="text-[11px] text-fg-muted">
-                Vendor send/verify APIs are in the Vendors tab.
-              </p>
-            )}
-          </>
-        )}
-
-        {(draftMode === 'UNIVERSE_DCB' || draftMode === 'ASIACELL_BEECELL') && (
-          <>
-            <div>
-              <p className="text-xs font-medium text-fg mb-2">Delivery</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDraftEntry(draftMode === 'ASIACELL_BEECELL' ? 'HOME' : 'OTP')
-                  }
-                  className={`text-left rounded-lg border px-3.5 py-3 transition-colors ${
-                    !isApiExposeEntry(draftEntry)
-                      ? 'border-accent bg-accent-muted/40 ring-1 ring-accent/30'
-                      : 'border-border bg-bg-elevated hover:border-fg-subtle/40'
-                  }`}
-                >
-                  <p className="text-sm font-semibold text-fg">WAP funnel</p>
-                  <p className="text-[11px] text-fg-muted mt-1 leading-snug">
-                    {draftMode === 'ASIACELL_BEECELL'
-                      ? 'Full pages: Get JS → number → Send PIN → Verify PIN → /info.'
-                      : 'Full pages: number → pack → PIN → activation poll.'}
-                  </p>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDraftEntry('API_EXPOSE')}
-                  className={`text-left rounded-lg border px-3.5 py-3 transition-colors ${
-                    isApiExposeEntry(draftEntry)
-                      ? 'border-accent bg-accent-muted/40 ring-1 ring-accent/30'
-                      : 'border-border bg-bg-elevated hover:border-fg-subtle/40'
-                  }`}
-                >
-                  <p className="text-sm font-semibold text-fg">API expose</p>
-                  <p className="text-[11px] text-fg-muted mt-1 leading-snug">
-                    {draftMode === 'ASIACELL_BEECELL'
-                      ? 'No pages — vendor calls js / send-pin / verify-pin / info APIs.'
-                      : 'No pages — vendor billing PIN request / confirm / status APIs.'}
-                  </p>
-                </button>
-              </div>
-            </div>
-
-            {(showDcbApiExposeDocs || showAsiacellApiExposeDocs) && (
-              <p className="text-[11px] text-fg-muted">
-                {draftMode === 'ASIACELL_BEECELL'
-                  ? 'Vendor Asiacell Beecell APIs are in the Vendors tab.'
-                  : 'Vendor billing PIN APIs are in the Vendors tab.'}
-              </p>
-            )}
-          </>
-        )}
-
-        {(draftMode === 'HEADER_INJECTION' || draftMode === 'BOTH') && (
-          <div>
-            <p className="text-xs font-medium text-fg mb-2">
-              {draftMode === 'BOTH'
-                ? 'After number resolved (HE or OTP)'
-                : 'After HE resolved'}
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setDraftAfterIdentity('HOME')}
-                className={`text-left rounded-lg border px-3.5 py-3 transition-colors ${
-                  draftAfterIdentity === 'HOME' || draftAfterIdentity === 'CONFIRM'
-                    ? 'border-accent bg-accent-muted/40 ring-1 ring-accent/30'
-                    : 'border-border bg-bg-elevated hover:border-fg-subtle/40'
-                }`}
-              >
-                <p className="text-sm font-semibold text-fg">HOME page</p>
-                <p className="text-[11px] text-fg-muted mt-1 leading-snug">
-                  Show HOME with pack / subscribe CTAs.
-                </p>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDraftAfterIdentity('THANKYOU')}
-                className={`text-left rounded-lg border px-3.5 py-3 transition-colors ${
-                  draftAfterIdentity === 'THANKYOU'
-                    ? 'border-accent bg-accent-muted/40 ring-1 ring-accent/30'
-                    : 'border-border bg-bg-elevated hover:border-fg-subtle/40'
-                }`}
-              >
-                <p className="text-sm font-semibold text-fg">Skip HOME</p>
-                <p className="text-[11px] text-fg-muted mt-1 leading-snug">
-                  Number resolved → Thank you / portal (no pack page).
-                </p>
-              </button>
-            </div>
-            {draftMode === 'HEADER_INJECTION' && (
-              <p className="text-[11px] text-fg-muted mt-2 leading-snug">
-                If HE finds no number → Error page (and fail/CG URL if set). OTP is not used
-                in this mode.
-              </p>
-            )}
-          </div>
+        {draftMode === 'HEADER_INJECTION' && (
+          <p className="text-[11px] text-fg-muted leading-snug">
+            If HE finds no number → Error page (and fail/CG URL if set). OTP is not used in this
+            mode.
+          </p>
         )}
 
         {dirty && (
