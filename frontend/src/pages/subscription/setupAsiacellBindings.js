@@ -51,6 +51,18 @@ const setSlot = (shadow, selector, text, isError = false) => {
   if (isError) el.style.color = '#dc2626'
 }
 
+const syncAsiacellStepVisibility = (shadow, activeStep) => {
+  const step1Els = shadow.querySelectorAll('[data-otp-step="1"], .wjo-step-1')
+  const step2Els = shadow.querySelectorAll('[data-otp-step="2"], .wjo-step-2')
+  if (!step1Els.length && !step2Els.length) return
+  step1Els.forEach((el) => {
+    el.style.display = activeStep === 1 ? '' : 'none'
+  })
+  step2Els.forEach((el) => {
+    el.style.display = activeStep === 2 ? '' : 'none'
+  })
+}
+
 export function setupAsiacellBindings(
   shadow,
   { pageData, loadPage, setPhone, phoneRef, visitIdRef } = {},
@@ -86,11 +98,22 @@ export function setupAsiacellBindings(
 
   // Step 1: On HOME mount, fetch Get JS and execute provider Anti-Fraud JS
   if (pageType === 'HOME') {
+    syncAsiacellStepVisibility(shadow, 1)
     ensureJsSession(false).catch((err) => {
       if (!cancelled) {
         setSlot(shadow, '[data-otp-slot="error"]', err.message, true)
       }
     })
+  }
+
+  // Step 2: On OTP mount, show step 2 if PIN already sent (or no step 1 exists), else step 1
+  if (pageType === 'OTP') {
+    const hasStep1 = Boolean(shadow.querySelector('[data-otp-step="1"], .wjo-step-1'))
+    const activeStep = currentSession.pinRequestId || !hasStep1 ? 2 : 1
+    syncAsiacellStepVisibility(shadow, activeStep)
+    if (activeStep === 1) {
+      ensureJsSession(false).catch(() => {})
+    }
   }
 
   // Step 4: On INPROGRESS mount, poll /info until Active
@@ -164,7 +187,12 @@ export function setupAsiacellBindings(
         if (phoneRef) phoneRef.current = msisdn
         if (setPhone) setPhone(msisdn)
         if (res.script) executeProviderScript(res.script)
-        if (loadPage) await loadPage('OTP', { direct: true })
+        if (pageType === 'OTP') {
+          syncAsiacellStepVisibility(shadow, 2)
+          setSlot(shadow, '[data-otp-slot="status"]', 'PIN sent! Please check your SMS.')
+        } else if (loadPage) {
+          await loadPage('OTP', { direct: true })
+        }
       } catch (err) {
         const code = err?.response?.data?.error || err?.code
         const msg = err?.response?.data?.message || err.message || 'Failed to send PIN'

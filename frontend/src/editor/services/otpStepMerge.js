@@ -60,6 +60,33 @@ function mergeCss(baseCss = '', overrideCss = '') {
   return `${base}\n${override}`
 }
 
+function buildMergedShellHtml(hostDoc, hostStepNumber, step1Html, step2Html) {
+  const hostStepEl = hostDoc?.body?.querySelector?.(`[data-otp-step="${hostStepNumber}"]`)
+  if (hostStepEl && hostStepEl.parentElement && hostStepEl.parentElement !== hostDoc.body) {
+    const bodyClone = hostDoc.body.cloneNode(true)
+    const targetStep = bodyClone.querySelector(`[data-otp-step="${hostStepNumber}"]`)
+    if (targetStep && targetStep.parentElement) {
+      // Remove any stale sibling step so we don't duplicate step 1 or step 2
+      bodyClone
+        .querySelectorAll('[data-otp-step]')
+        .forEach((el) => {
+          if (el !== targetStep) el.remove()
+        })
+      const temp = hostDoc.createElement('div')
+      temp.innerHTML = `${step1Html}${step2Html}`
+      const parent = targetStep.parentElement
+      while (temp.firstChild) {
+        parent.insertBefore(temp.firstChild, targetStep)
+      }
+      targetStep.remove()
+      clearHiddenInlineDisplay(bodyClone)
+      const unwrapped = unwrapPageWrapper(bodyClone)
+      return unwrapped.innerHTML.trim()
+    }
+  }
+  return `<div class="otp-steps-shell">${step1Html}${step2Html}</div>`
+}
+
 /**
  * Keep both Number (step 1) and Verify OTP (step 2) when an editor view
  * only saves or applies one half of the shared OTP page.
@@ -94,7 +121,7 @@ export function mergeOtpStepsIfNeeded({
     const step2Html = extractStepMarkup(previousDoc, 2)
     if (step1Html && step2Html) {
       return {
-        html: `<div class="otp-steps-shell">${step1Html}${step2Html}</div>`,
+        html: buildMergedShellHtml(currentDoc, 1, step1Html, step2Html),
         css: mergeCss(previousCss, currentCss),
         merged: true,
       }
@@ -106,7 +133,7 @@ export function mergeOtpStepsIfNeeded({
     const step2Html = extractStepMarkup(currentDoc, 2)
     if (step1Html && step2Html) {
       return {
-        html: `<div class="otp-steps-shell">${step1Html}${step2Html}</div>`,
+        html: buildMergedShellHtml(currentDoc, 2, step1Html, step2Html),
         css: mergeCss(previousCss, currentCss),
         merged: true,
       }
