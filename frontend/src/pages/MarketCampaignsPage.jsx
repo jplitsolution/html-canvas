@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, Link } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { Search, Plus, ChevronRight, ArrowLeft, Pencil } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import AppShell from '../components/ui/AppShell'
@@ -11,6 +12,8 @@ import useStore from '../store/useStore'
 import * as marketsApi from '../services/api/markets'
 import * as campaignsApi from '../services/api/campaigns'
 import { campaignDetailPath } from '../utils/routes'
+import { useMarketQuery, useMarketCampaignsQuery } from '../hooks/queries/useMarketQueries'
+import { queryKeys } from '../hooks/queries/queryKeys'
 
 function CreateMarketCampaignModal({
   isOpen,
@@ -163,37 +166,21 @@ function EditCampaignModal({ isOpen, campaign, onClose, onUpdated }) {
 function MarketCampaignsPage() {
   const { countryCode, operatorCode } = useParams()
   const navigate = useNavigate()
+  const qc = useQueryClient()
   const { isAuthenticated, loading: authLoading } = useAuth()
-  const [market, setMarket] = useState(null)
-  const [campaigns, setCampaigns] = useState([])
-  const [loading, setLoading] = useState(true)
+  const marketQuery = useMarketQuery(countryCode, operatorCode, { enabled: isAuthenticated })
+  const campaignsQuery = useMarketCampaignsQuery(countryCode, operatorCode, { enabled: isAuthenticated })
+  const market = marketQuery.data || null
+  const campaigns = useMemo(() => campaignsQuery.data || [], [campaignsQuery.data])
+  const loading = (marketQuery.isLoading && !marketQuery.data) || (campaignsQuery.isLoading && !campaignsQuery.data)
   const [search, setSearch] = useState('')
   const [showCreate, setShowCreate] = useState(false)
   const [editingCampaign, setEditingCampaign] = useState(null)
-  const addToast = useStore((s) => s.addToast)
 
-  const load = useCallback(async () => {
-    if (!countryCode || !operatorCode) return
-    setLoading(true)
-    try {
-      const [marketData, campaignData] = await Promise.all([
-        marketsApi.getMarket(countryCode, operatorCode),
-        marketsApi.listMarketCampaigns(countryCode, operatorCode),
-      ])
-      setMarket(marketData)
-      setCampaigns(campaignData || [])
-    } catch (err) {
-      addToast(err.message || 'Failed to load market', 'error')
-      setMarket(null)
-      setCampaigns([])
-    } finally {
-      setLoading(false)
-    }
-  }, [countryCode, operatorCode, addToast])
-
-  useEffect(() => {
-    if (isAuthenticated) load()
-  }, [isAuthenticated, load])
+  const load = useCallback(() => {
+    qc.invalidateQueries({ queryKey: queryKeys.markets.detail(countryCode, operatorCode) })
+    qc.invalidateQueries({ queryKey: queryKeys.markets.campaigns(countryCode, operatorCode) })
+  }, [qc, countryCode, operatorCode])
 
   const filtered = useMemo(() => {
     if (!search.trim()) return campaigns
@@ -374,8 +361,9 @@ function MarketCampaignsPage() {
         campaign={editingCampaign}
         onClose={() => setEditingCampaign(null)}
         onUpdated={(updated) => {
-          setCampaigns((prev) =>
-            prev.map((c) => (c.id === updated.id ? { ...c, ...updated } : c)),
+          qc.setQueryData(
+            queryKeys.markets.campaigns(countryCode, operatorCode),
+            (prev = []) => prev.map((c) => (c.id === updated.id ? { ...c, ...updated } : c)),
           )
         }}
       />

@@ -114,6 +114,19 @@ export function formatDate(dateString, formatOverride) {
   return abbr ? `${formatted} ${abbr}` : formatted
 }
 
+function formatChartParts(parts, format, hourly) {
+  if (hourly) {
+    if (format.startsWith('DD MMM')) return `${parts.DD} ${parts.MMM} ${parts.HH}:${parts.mm}`
+    if (format.startsWith('DD/MM')) return `${parts.DD}/${parts.MM} ${parts.HH}:${parts.mm}`
+    if (format.startsWith('MM/DD')) return `${parts.MM}/${parts.DD} ${parts.HH}:${parts.mm}`
+    return `${parts.HH}:${parts.mm}`
+  }
+  if (format.startsWith('DD MMM')) return `${parts.DD} ${parts.MMM} ${parts.YYYY}`
+  if (format.startsWith('DD/MM')) return `${parts.DD}/${parts.MM}/${parts.YYYY}`
+  if (format.startsWith('MM/DD')) return `${parts.MM}/${parts.DD}/${parts.YYYY}`
+  return `${parts.YYYY}-${parts.MM}-${parts.DD}`
+}
+
 /**
  * Format aggregation bucket keys for charts.
  * Keys may already be wall-clock in the user's TZ (SQL) or full ISO (ES).
@@ -127,32 +140,13 @@ export function formatChartLabel(key, { hourly = false } = {}) {
   if (bare) {
     const [, y, mo, d, h, mi] = bare
     const parts = partsFromWallClock(y, mo, d, h || '00', mi || '00', '00')
-    if (hourly && h != null) {
-      if (format.startsWith('DD MMM')) return `${parts.DD} ${parts.MMM} ${parts.HH}:${parts.mm}`
-      if (format.startsWith('DD/MM')) return `${parts.DD}/${parts.MM} ${parts.HH}:${parts.mm}`
-      if (format.startsWith('MM/DD')) return `${parts.MM}/${parts.DD} ${parts.HH}:${parts.mm}`
-      return `${parts.HH}:${parts.mm}`
-    }
-    if (format.startsWith('DD MMM')) return `${parts.DD} ${parts.MMM} ${parts.YYYY}`
-    if (format.startsWith('DD/MM')) return `${parts.DD}/${parts.MM}/${parts.YYYY}`
-    if (format.startsWith('MM/DD')) return `${parts.MM}/${parts.DD}/${parts.YYYY}`
-    return `${parts.YYYY}-${parts.MM}-${parts.DD}`
+    return formatChartParts(parts, format, hourly && h != null)
   }
 
   const date = new Date(s)
   if (isNaN(date.getTime())) return s
 
-  const parts = partsFromDateInTz(date, tz)
-  if (hourly) {
-    if (format.startsWith('DD MMM')) return `${parts.DD} ${parts.MMM} ${parts.HH}:${parts.mm}`
-    if (format.startsWith('DD/MM')) return `${parts.DD}/${parts.MM} ${parts.HH}:${parts.mm}`
-    if (format.startsWith('MM/DD')) return `${parts.MM}/${parts.DD} ${parts.HH}:${parts.mm}`
-    return `${parts.HH}:${parts.mm}`
-  }
-  if (format.startsWith('DD MMM')) return `${parts.DD} ${parts.MMM} ${parts.YYYY}`
-  if (format.startsWith('DD/MM')) return `${parts.DD}/${parts.MM}/${parts.YYYY}`
-  if (format.startsWith('MM/DD')) return `${parts.MM}/${parts.DD}/${parts.YYYY}`
-  return `${parts.YYYY}-${parts.MM}-${parts.DD}`
+  return formatChartParts(partsFromDateInTz(date, tz), format, hourly)
 }
 
 /** Today's YYYY-MM-DD (and ranges) in the given IANA timezone. */
@@ -175,8 +169,13 @@ export function shiftDateString(dateStr, days) {
 }
 
 export function getDateRangeForPreset(preset, timezone) {
+  if (preset === 'all') return { from: '', to: '' }
   const to = getDatePartsInTimezone(timezone || DEFAULT_TIMEZONE)
   if (preset === 'today') return { from: to, to }
+  if (preset === 'yesterday') {
+    const yesterday = shiftDateString(to, -1)
+    return { from: yesterday, to: yesterday }
+  }
   if (preset === 'week') return { from: shiftDateString(to, -6), to }
   if (preset === 'month') return { from: shiftDateString(to, -29), to }
   return { from: '', to: '' }

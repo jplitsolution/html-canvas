@@ -1,8 +1,8 @@
-import { memo, useEffect, useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, Plus, ChevronRight } from 'lucide-react'
-import useStore from '../store/useStore'
 import { useAuth } from '../context/AuthContext'
+import { useCampaignsQuery } from '../hooks/queries/useCampaignQueries'
 import AppShell from '../components/ui/AppShell'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
@@ -13,15 +13,11 @@ import { campaignDetailPath } from '../utils/routes'
 function CampaignsPage() {
   const navigate = useNavigate()
   const { isAuthenticated, loading: authLoading } = useAuth()
-  const campaigns = useStore((s) => s.campaigns)
-  const campaignsLoading = useStore((s) => s.campaignsLoading)
-  const fetchCampaigns = useStore((s) => s.fetchCampaigns)
+  const { data: campaigns = [], isLoading: campaignsLoading } = useCampaignsQuery({
+    enabled: isAuthenticated,
+  })
   const [search, setSearch] = useState('')
   const [showCreate, setShowCreate] = useState(false)
-
-  useEffect(() => {
-    if (isAuthenticated) fetchCampaigns()
-  }, [isAuthenticated, fetchCampaigns])
 
   const filtered = useMemo(() => {
     if (!search.trim()) return campaigns

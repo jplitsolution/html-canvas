@@ -24,12 +24,17 @@ import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
 import Modal from '../components/common/Modal'
 import IconButton from '../components/ui/IconButton'
-import { copyToClipboard } from '../utils/clipboard'
 import {
   marketPath,
   resolveMarketCodes,
 } from '../utils/routes'
-import { getCampaignPreviewUrl, getCampaignVendorStats } from '../services/api/campaigns'
+import { getCampaignPreviewUrl } from '../services/api/campaigns'
+import { useVendorsQuery } from '../hooks/queries/useVendorQueries'
+import { useCampaignVendorStatsQuery } from '../hooks/queries/useCampaignQueries'
+import { useDateRangeFilter } from '../hooks/useDateRangeFilter'
+import { useCopyToClipboard } from '../hooks/useCopyToClipboard'
+import StatusToggle from '../components/ui/StatusToggle'
+import DatePresetBar from '../components/ui/DatePresetBar'
 import { buildTrackingUrl } from '../services/api/partners'
 import { buildOtpExposeApiGuide, buildOtpExposeMarkdownGuide, buildOtpExposeUrls, clampPayoutPercent } from '../services/api/otp'
 import { buildDcbExposeApiGuide, buildDcbExposeMarkdownGuide, buildDcbExposeUrls } from '../services/api/dcbExpose'
@@ -41,7 +46,7 @@ import CampaignApiConfigModal from '../components/dashboard/CampaignApiConfigMod
 import CampaignCappingModal from '../components/dashboard/CampaignCappingModal'
 import VendorCappingModal from '../components/dashboard/VendorCappingModal'
 import FailedBreakdownBadge from './campaignDetail/FailedBreakdownBadge'
-import { formatDate, getDateRangeForPreset, DEFAULT_TIMEZONE, shiftDateString } from '../utils/date'
+import { formatDate, DEFAULT_TIMEZONE } from '../utils/date'
 
 const VENDOR_DATE_PRESETS = [
   { id: 'all', label: 'All Time' },
@@ -57,33 +62,7 @@ import AllowedCallbackStatusesField, {
   effectiveCallbackStatuses,
 } from '../components/partners/AllowedCallbackStatusesField'
 
-function CompactStatusToggle({ active, onToggle, disabled, activating, blockedReason }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={active}
-      aria-label={active ? 'Deactivate campaign' : 'Activate campaign'}
-      disabled={disabled || activating}
-      title={blockedReason || (active ? 'Deactivate' : 'Activate')}
-      onClick={onToggle}
-      className={`
-        relative inline-flex h-7 w-12 shrink-0 items-center rounded-full
-        transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring
-        disabled:cursor-not-allowed disabled:opacity-50
-        ${active ? 'bg-success' : 'bg-bg-canvas border border-border'}
-      `}
-    >
-      <span
-        className={`
-          inline-block h-5 w-5 transform rounded-full bg-white shadow-sm
-          transition-transform duration-200
-          ${active ? 'translate-x-[1.15rem]' : 'translate-x-0.5'}
-        `}
-      />
-    </button>
-  )
-}
+// StatusToggle extracted to components/ui/StatusToggle.jsx
 
 function relativeUrl(url) {
   if (!url || typeof window === 'undefined') return url
@@ -141,14 +120,13 @@ function CampaignDetailPage() {
   const error = useStore((s) => s.error)
   const loadCampaign = useStore((s) => s.loadCampaign)
   const updateCampaign = useStore((s) => s.updateCampaign)
-  const vendors = useStore((s) => s.vendors)
-  const fetchVendors = useStore((s) => s.fetchVendors)
+  const { data: vendors = [] } = useVendorsQuery()
   const [showApiConfig, setShowApiConfig] = useState(false)
   const [showVendorModal, setShowVendorModal] = useState(false)
   const [showCappingModal, setShowCappingModal] = useState(false)
   const [activating, setActivating] = useState(false)
   const [assigningVendor, setAssigningVendor] = useState(false)
-  const [copiedId, setCopiedId] = useState(null)
+  const { copiedKey: copiedId, copy: copyTracking } = useCopyToClipboard()
   const [selectedVendorForAdd, setSelectedVendorForAdd] = useState('')
   const [addPayoutPercent, setAddPayoutPercent] = useState(100)
   const [addAllowedStatuses, setAddAllowedStatuses] = useState('')
@@ -156,86 +134,29 @@ function CampaignDetailPage() {
   const [nameDraft, setNameDraft] = useState('')
   const [savingName, setSavingName] = useState(false)
   const timezone = useStore((s) => s.timezone) || DEFAULT_TIMEZONE
-  const addToast = useStore((s) => s.addToast)
 
-  const [vendorPreset, setVendorPreset] = useState('today')
-  const [vendorCustomRange, setVendorCustomRange] = useState({ from: '', to: '' })
-  const [vendorDateRange, setVendorDateRange] = useState(() => getDateRangeForPreset('today', timezone))
-  const [vendorStats, setVendorStats] = useState({ apiExpose: false, vendors: [] })
-  const [vendorStatsLoading, setVendorStatsLoading] = useState(false)
+  const {
+    preset: vendorPreset,
+    dateRange: vendorDateRange,
+    customRange: vendorCustomRange,
+    updateCustomField: updateVendorCustomField,
+    handlePresetChange: handleVendorPresetChange,
+    handleCustomDateApply: handleVendorCustomDateApply,
+  } = useDateRangeFilter({ initialPreset: 'today', timezone })
+
+  const vendorStatsQuery = useCampaignVendorStatsQuery(id, {
+    from: vendorDateRange.from,
+    to: vendorDateRange.to,
+    timezone,
+  })
+  const vendorStats = vendorStatsQuery.data || { apiExpose: false, vendors: [] }
+  const vendorStatsLoading = vendorStatsQuery.isFetching
+  const loadVendorStats = useCallback(() => {
+    vendorStatsQuery.refetch()
+  }, [vendorStatsQuery])
+
   const [activeStudioTab, setActiveStudioTab] = useState('canvas')
   const [showVendorDrawer, setShowVendorDrawer] = useState(false)
-
-  const handleVendorPresetChange = (newPreset) => {
-    setVendorPreset(newPreset)
-    if (newPreset === 'all') {
-      setVendorDateRange({ from: '', to: '' })
-    } else if (newPreset === 'yesterday') {
-      const todayStr = getDateRangeForPreset('today', timezone).from
-      const yestStr = shiftDateString(todayStr, -1)
-      setVendorDateRange({ from: yestStr, to: yestStr })
-    } else if (newPreset !== 'custom') {
-      const range = getDateRangeForPreset(newPreset, timezone)
-      setVendorDateRange(range)
-    }
-  }
-
-  const handleVendorCustomDateApply = () => {
-    if (!vendorCustomRange.from || !vendorCustomRange.to) {
-      if (addToast) addToast('Please select both From and To dates', 'warning')
-      return
-    }
-    setVendorDateRange({ from: vendorCustomRange.from, to: vendorCustomRange.to })
-  }
-
-  useEffect(() => {
-    fetchVendors().catch(() => {})
-  }, [fetchVendors])
-
-  const loadVendorStats = useCallback(() => {
-    if (!id) return
-    setVendorStatsLoading(true)
-    getCampaignVendorStats(id, {
-      from: vendorDateRange.from,
-      to: vendorDateRange.to,
-      timezone,
-    })
-      .then((data) => {
-        setVendorStats(data || { apiExpose: false, vendors: [] })
-      })
-      .catch((err) => {
-        console.error('Failed to load vendor stats:', err)
-        setVendorStats({ apiExpose: false, vendors: [] })
-      })
-      .finally(() => {
-        setVendorStatsLoading(false)
-      })
-  }, [id, vendorDateRange, timezone])
-
-  useEffect(() => {
-    let cancelled = false
-    if (!id) return
-    setVendorStatsLoading(true)
-    getCampaignVendorStats(id, {
-      from: vendorDateRange.from,
-      to: vendorDateRange.to,
-      timezone,
-    })
-      .then((data) => {
-        if (!cancelled) setVendorStats(data || { apiExpose: false, vendors: [] })
-      })
-      .catch((err) => {
-        console.error('Failed to fetch vendor stats:', err)
-        if (!cancelled) setVendorStats({ apiExpose: false, vendors: [] })
-      })
-      .finally(() => {
-        if (!cancelled) setVendorStatsLoading(false)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [id, vendorDateRange.from, vendorDateRange.to, timezone, campaign?.trackings])
 
   useEffect(() => {
     setNameDraft(campaign?.name || '')
@@ -445,17 +366,7 @@ function CampaignDetailPage() {
     }
   }
 
-  const copyTracking = (url, copyKey) => {
-    copyToClipboard(url).then((success) => {
-      if (success) {
-        setCopiedId(copyKey)
-        setTimeout(() => setCopiedId(null), 2000)
-        useStore.getState().addToast('Copied', 'success')
-      } else {
-        useStore.getState().addToast('Copy failed', 'error')
-      }
-    })
-  }
+  // copyTracking provided by useCopyToClipboard()
 
   const downloadVendorApiGuide = (t, vendor) => {
     const vendorId = vendor?.id || t.vendor?.id
@@ -812,12 +723,13 @@ function CampaignDetailPage() {
               <span className="text-xs text-fg-muted hidden sm:inline">
                 {campaign.active ? 'Live' : 'Offline'}
               </span>
-              <CompactStatusToggle
+              <StatusToggle
                 active={!!campaign.active}
                 onToggle={handleToggleActive}
                 disabled={!campaign.active && !canActivate}
-                activating={activating}
-                blockedReason={activateBlockedReason}
+                loading={activating}
+                label={campaign.active ? 'Deactivate campaign' : 'Activate campaign'}
+                title={activateBlockedReason || (campaign.active ? 'Deactivate' : 'Activate')}
               />
             </div>
           </div>
@@ -892,22 +804,12 @@ function CampaignDetailPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <div className="flex items-center bg-bg-base p-1 rounded-xl border border-border">
-                    {VENDOR_DATE_PRESETS.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => handleVendorPresetChange(p.id)}
-                        className={`px-2.5 py-1 text-xs font-medium rounded-lg transition-all ${
-                          vendorPreset === p.id
-                            ? 'bg-accent text-accent-fg shadow-xs font-semibold'
-                            : 'text-fg-muted hover:text-fg hover:bg-bg-subtle'
-                        }`}
-                      >
-                        {p.label}
-                      </button>
-                    ))}
-                  </div>
+                  <DatePresetBar
+                    presets={VENDOR_DATE_PRESETS}
+                    preset={vendorPreset}
+                    onPresetChange={handleVendorPresetChange}
+                    showCustomInputs={false}
+                  />
 
                   <Button
                     variant="outline"
@@ -933,14 +835,14 @@ function CampaignDetailPage() {
                   <input
                     type="date"
                     value={vendorCustomRange.from}
-                    onChange={(e) => setVendorCustomRange((r) => ({ ...r, from: e.target.value }))}
+                    onChange={(e) => updateVendorCustomField('from', e.target.value)}
                     className="px-2.5 py-1 text-xs rounded-lg border border-border bg-bg-base text-fg focus:outline-none focus:border-accent"
                   />
                   <span className="text-xs text-fg-muted">to</span>
                   <input
                     type="date"
                     value={vendorCustomRange.to}
-                    onChange={(e) => setVendorCustomRange((r) => ({ ...r, to: e.target.value }))}
+                    onChange={(e) => updateVendorCustomField('to', e.target.value)}
                     className="px-2.5 py-1 text-xs rounded-lg border border-border bg-bg-base text-fg focus:outline-none focus:border-accent"
                   />
                   <Button size="xs" variant="primary" onClick={handleVendorCustomDateApply}>

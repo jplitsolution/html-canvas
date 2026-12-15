@@ -1,5 +1,6 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ResponsiveContainer,
   AreaChart,
@@ -28,12 +29,14 @@ import {
 } from 'lucide-react'
 import AppShell from '../components/ui/AppShell'
 import Button from '../components/ui/Button'
-import { formatDate, formatChartLabel, getDateRangeForPreset, DEFAULT_TIMEZONE, shiftDateString } from '../utils/date'
-import useStore from '../store/useStore'
-import { listMarkets } from '../services/api/markets'
-import { listCampaigns } from '../services/api/campaigns'
-import { listVendors, getPostbackSummary } from '../services/api/partners'
+import { formatDate, formatChartLabel } from '../utils/date'
 import { searchAllCampaignLogs } from '../services/api/logs'
+import { queryKeys } from '../hooks/queries/queryKeys'
+import { useMarketsQuery } from '../hooks/queries/useMarketQueries'
+import { useCampaignsQuery } from '../hooks/queries/useCampaignQueries'
+import { useVendorsQuery } from '../hooks/queries/useVendorQueries'
+import { usePostbackSummaryQuery } from '../hooks/queries/useAnalyticsQueries'
+import { useDateRangeFilter } from '../hooks/useDateRangeFilter'
 
 const DASHBOARD_DATE_PRESETS = [
   { id: 'today', label: 'Today' },
@@ -167,26 +170,64 @@ const CustomTooltip = ({ active, payload, label, hourly }) => {
 
 function DashboardPage() {
   const navigate = useNavigate()
-  const timezone = useStore((s) => s.timezone) || DEFAULT_TIMEZONE
-  const addToast = useStore((s) => s.addToast)
-
-  const [preset, setPreset] = useState('today')
-  const [customRange, setCustomRange] = useState({ from: '', to: '' })
-  const [dateRange, setDateRange] = useState(() => getDateRangeForPreset('today', timezone))
+  const qc = useQueryClient()
+  const {
+    preset,
+    dateRange,
+    customRange,
+    setCustomRange,
+    handlePresetChange,
+    handleCustomDateApply,
+    timezone,
+  } = useDateRangeFilter({ initialPreset: 'today' })
 
   // Country / Operator / Campaign Filter State
   const [selectedCountry, setSelectedCountry] = useState('')
   const [selectedOperator, setSelectedOperator] = useState('')
   const [selectedCampaignId, setSelectedCampaignId] = useState('')
 
-  const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
+  const filterParams = useMemo(
+    () => ({
+      from: dateRange.from,
+      to: dateRange.to,
+      timezone,
+      country: selectedCountry || undefined,
+      operator: selectedOperator || undefined,
+      campaignId: selectedCampaignId || undefined,
+    }),
+    [dateRange.from, dateRange.to, timezone, selectedCountry, selectedOperator, selectedCampaignId],
+  )
 
-  const [markets, setMarkets] = useState([])
-  const [campaigns, setCampaigns] = useState([])
-  const [vendors, setVendors] = useState([])
-  const [postbackStats, setPostbackStats] = useState(null)
-  const [recentLogs, setRecentLogs] = useState([])
+  const marketsQuery = useMarketsQuery()
+  const campaignsQuery = useCampaignsQuery()
+  const vendorsQuery = useVendorsQuery()
+  const postbackQuery = usePostbackSummaryQuery(filterParams)
+  const logsQuery = useQuery({
+    queryKey: queryKeys.logs.search(null, { ...filterParams, page: 1, size: 10, view: 'sessions' }),
+    queryFn: () =>
+      searchAllCampaignLogs({ ...filterParams, page: 1, size: 10, view: 'sessions' }),
+    placeholderData: (prev) => prev,
+  })
+
+  const markets = useMemo(() => marketsQuery.data || [], [marketsQuery.data])
+  const campaigns = useMemo(() => campaignsQuery.data || [], [campaignsQuery.data])
+  const vendors = useMemo(() => vendorsQuery.data || [], [vendorsQuery.data])
+  const postbackStats = postbackQuery.data || null
+  const recentLogs = useMemo(() => logsQuery.data?.items || [], [logsQuery.data])
+
+  const loading =
+    (marketsQuery.isLoading && !marketsQuery.data) ||
+    (postbackQuery.isLoading && !postbackQuery.data)
+  const refreshing =
+    postbackQuery.isFetching || logsQuery.isFetching
+
+  const handleRefresh = useCallback(() => {
+    qc.invalidateQueries({ queryKey: queryKeys.postbacks.all })
+    qc.invalidateQueries({ queryKey: queryKeys.logs.all })
+    qc.invalidateQueries({ queryKey: queryKeys.campaigns.list() })
+    qc.invalidateQueries({ queryKey: queryKeys.markets.list() })
+    qc.invalidateQueries({ queryKey: queryKeys.vendors.list() })
+  }, [qc])
 
   // Available countries derived from markets and campaigns
   const availableCountries = useMemo(() => {
@@ -304,69 +345,6 @@ function DashboardPage() {
     setSelectedOperator('')
     setSelectedCampaignId('')
   }
-
-  // Resolve preset change
-  const handlePresetChange = (newPreset) => {
-    setPreset(newPreset)
-    if (newPreset === 'yesterday') {
-      const todayStr = getDateRangeForPreset('today', timezone).from
-      const yestStr = shiftDateString(todayStr, -1)
-      setDateRange({ from: yestStr, to: yestStr })
-    } else if (newPreset !== 'custom') {
-      const range = getDateRangeForPreset(newPreset, timezone)
-      setDateRange(range)
-    }
-  }
-
-  const handleCustomDateApply = () => {
-    if (!customRange.from || !customRange.to) {
-      addToast('Please select both From and To dates', 'warning')
-      return
-    }
-    setDateRange({ from: customRange.from, to: customRange.to })
-  }
-
-  const fetchDashboardData = useCallback(async (showRefreshSpinner = false) => {
-    if (showRefreshSpinner) setRefreshing(true)
-    else setLoading(true)
-
-    try {
-      const params = {
-        from: dateRange.from,
-        to: dateRange.to,
-        timezone,
-        country: selectedCountry || undefined,
-        operator: selectedOperator || undefined,
-        campaignId: selectedCampaignId || undefined,
-      }
-
-      const [marketsRes, campaignsRes, vendorsRes, postbackRes, logsRes] =
-        await Promise.allSettled([
-          listMarkets(),
-          listCampaigns(),
-          listVendors(),
-          getPostbackSummary(params),
-          searchAllCampaignLogs({ ...params, page: 1, size: 10, view: 'sessions' }),
-        ])
-
-      if (marketsRes.status === 'fulfilled') setMarkets(marketsRes.value || [])
-      if (campaignsRes.status === 'fulfilled') setCampaigns(campaignsRes.value || [])
-      if (vendorsRes.status === 'fulfilled') setVendors(vendorsRes.value || [])
-      if (postbackRes.status === 'fulfilled') setPostbackStats(postbackRes.value || null)
-      if (logsRes.status === 'fulfilled') setRecentLogs(logsRes.value?.items || [])
-
-    } catch (err) {
-      console.error('Dashboard data fetch error:', err)
-      addToast('Failed to load dashboard statistics', 'error')
-    } finally {
-      setLoading(false)
-      setRefreshing(false)
-    }
-  }, [dateRange, timezone, selectedCountry, selectedOperator, selectedCampaignId, addToast])
-
-  useEffect(() => {
-    fetchDashboardData()
-  }, [fetchDashboardData])
 
   const totalVisits = Number(postbackStats?.visits) || 0
   const totalConversions =
@@ -510,7 +488,7 @@ function DashboardPage() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => fetchDashboardData(true)}
+                onClick={handleRefresh}
                 disabled={refreshing || loading}
                 className="gap-1.5"
               >

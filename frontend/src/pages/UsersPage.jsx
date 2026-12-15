@@ -1,4 +1,5 @@
-import { memo, useEffect, useState } from 'react'
+import { memo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   Plus,
   Search,
@@ -15,11 +16,12 @@ import Input from '../components/ui/Input'
 import EmptyState from '../components/ui/EmptyState'
 import useStore from '../store/useStore'
 import {
-  listUsers,
   createUser,
   updateUser,
   setUserStatus,
 } from '../services/api/users'
+import { useUsersQuery } from '../hooks/queries/useAdminQueries'
+import { queryKeys } from '../hooks/queries/queryKeys'
 import { useAuth } from '../context/AuthContext'
 
 const STATUS_OPTIONS = [
@@ -35,9 +37,10 @@ function statusMeta(status) {
 function UsersPage() {
   const addToast = useStore((s) => s.addToast)
   const { user: currentUser } = useAuth()
+  const qc = useQueryClient()
 
-  const [users, setUsers] = useState([])
-  const [loading, setLoading] = useState(true)
+  const { data: usersData, isLoading: loading } = useUsersQuery()
+  const users = Array.isArray(usersData) ? usersData : []
   const [search, setSearch] = useState('')
   const [creating, setCreating] = useState(false)
   const [savingId, setSavingId] = useState(null)
@@ -51,22 +54,7 @@ function UsersPage() {
   const [editEmail, setEditEmail] = useState('')
   const [editPassword, setEditPassword] = useState('')
 
-  const loadUsers = async () => {
-    setLoading(true)
-    try {
-      const data = await listUsers()
-      setUsers(Array.isArray(data) ? data : [])
-    } catch (err) {
-      addToast(err.message || 'Failed to load users', 'error')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    loadUsers()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  const loadUsers = () => qc.invalidateQueries({ queryKey: queryKeys.users.list() })
 
   const filtered = search.trim()
     ? users.filter((u) => {

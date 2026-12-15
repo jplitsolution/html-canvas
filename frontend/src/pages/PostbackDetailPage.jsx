@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useState } from 'react'
+import { memo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -15,7 +15,8 @@ import {
 import AppShell from '../components/ui/AppShell'
 import Button from '../components/ui/Button'
 import { formatDate } from '../utils/date'
-import { firePostback, getPostback, runChecksubNow } from '../services/api/partners'
+import { firePostback, runChecksubNow } from '../services/api/partners'
+import { usePostbackDetailQuery } from '../hooks/queries/useAnalyticsQueries'
 import useStore from '../store/useStore'
 
 function Step({ done, failed, title, subtitle, children }) {
@@ -53,39 +54,15 @@ function PostbackDetailPage() {
   const { postbackId } = useParams()
   const navigate = useNavigate()
   const addToast = useStore((s) => s.addToast)
-  const [data, setData] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const {
+    data = null,
+    isLoading: loading,
+    error: queryError,
+    refetch: load,
+  } = usePostbackDetailQuery(postbackId)
+  const error = queryError?.message || ''
   const [firing, setFiring] = useState(false)
   const [checksubing, setChecksubing] = useState(false)
-  const [error, setError] = useState('')
-
-  const load = useCallback(() => {
-    setError('')
-    return getPostback(postbackId)
-      .then((res) => setData(res))
-      .catch((err) => {
-        setError(err?.message || 'Failed to load postback')
-      })
-  }, [postbackId])
-
-  useEffect(() => {
-    let cancelled = false
-    setLoading(true)
-    setError('')
-    getPostback(postbackId)
-      .then((res) => {
-        if (!cancelled) setData(res)
-      })
-      .catch((err) => {
-        if (!cancelled) setError(err?.message || 'Failed to load postback')
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [postbackId])
 
   const fireVendorPostback = async () => {
     if (!data || firing) return

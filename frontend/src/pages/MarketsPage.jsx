@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { Search, Plus, ChevronRight, Globe, Pencil, Bell, Send } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import AppShell from '../components/ui/AppShell'
@@ -10,6 +11,8 @@ import Modal from '../components/common/Modal'
 import useStore from '../store/useStore'
 import * as marketsApi from '../services/api/markets'
 import * as alertsApi from '../services/api/alerts'
+import { useMarketsQuery } from '../hooks/queries/useMarketQueries'
+import { queryKeys } from '../hooks/queries/queryKeys'
 
 function MarketFormFields({
   countryName,
@@ -398,9 +401,11 @@ function AlertSettingsModal({ isOpen, onClose }) {
 
 function MarketsPage() {
   const navigate = useNavigate()
+  const qc = useQueryClient()
   const { isAuthenticated, loading: authLoading } = useAuth()
-  const [markets, setMarkets] = useState([])
-  const [loading, setLoading] = useState(true)
+  const marketsQuery = useMarketsQuery({ enabled: isAuthenticated })
+  const markets = useMemo(() => marketsQuery.data || [], [marketsQuery.data])
+  const loading = marketsQuery.isLoading && !marketsQuery.data
   const [search, setSearch] = useState('')
   const [showCreate, setShowCreate] = useState(false)
   const [showAlertSettings, setShowAlertSettings] = useState(false)
@@ -408,21 +413,10 @@ function MarketsPage() {
   const [togglingKey, setTogglingKey] = useState(null)
   const addToast = useStore((s) => s.addToast)
 
-  const loadMarkets = useCallback(async () => {
-    setLoading(true)
-    try {
-      const data = await marketsApi.listMarkets()
-      setMarkets(data || [])
-    } catch (err) {
-      addToast(err.message || 'Failed to load markets', 'error')
-    } finally {
-      setLoading(false)
-    }
-  }, [addToast])
-
-  useEffect(() => {
-    if (isAuthenticated) loadMarkets()
-  }, [isAuthenticated, loadMarkets])
+  const loadMarkets = useCallback(
+    () => qc.invalidateQueries({ queryKey: queryKeys.markets.list() }),
+    [qc],
+  )
 
   const filtered = useMemo(() => {
     if (!search.trim()) return markets
@@ -441,7 +435,7 @@ function MarketsPage() {
     const key = `${market.countryCode}-${market.operatorCode}`
     const nextEnabled = !market.zeroConvAlertEnabled
     setTogglingKey(key)
-    setMarkets((prev) =>
+    qc.setQueryData(queryKeys.markets.list(), (prev = []) =>
       prev.map((m) =>
         m.countryCode === market.countryCode && m.operatorCode === market.operatorCode
           ? { ...m, zeroConvAlertEnabled: nextEnabled }
@@ -455,7 +449,7 @@ function MarketsPage() {
         'success',
       )
     } catch (err) {
-      setMarkets((prev) =>
+      qc.setQueryData(queryKeys.markets.list(), (prev = []) =>
         prev.map((m) =>
           m.countryCode === market.countryCode && m.operatorCode === market.operatorCode
             ? { ...m, zeroConvAlertEnabled: !nextEnabled }

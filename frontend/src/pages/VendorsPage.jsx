@@ -16,40 +16,18 @@ import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
 import EmptyState from '../components/ui/EmptyState'
 import Modal from '../components/common/Modal'
+import StatusToggle from '../components/ui/StatusToggle'
 import AllowedCallbackStatusesField, {
   GLOBAL_CALLBACK_STATUSES,
 } from '../components/partners/AllowedCallbackStatusesField'
-import useStore from '../store/useStore'
+import {
+  useVendorsQuery,
+  useCreateVendorMutation,
+  useUpdateVendorMutation,
+  useDeleteVendorMutation,
+} from '../hooks/queries/useVendorQueries'
 
-function ActiveSwitch({ active, onToggle, disabled, label }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={active}
-      aria-label={label}
-      disabled={disabled}
-      onClick={(e) => {
-        e.stopPropagation()
-        onToggle()
-      }}
-      className={`
-        relative inline-flex h-6 w-11 shrink-0 items-center rounded-full
-        transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring
-        disabled:cursor-not-allowed disabled:opacity-50
-        ${active ? 'bg-success' : 'bg-bg-canvas border border-border'}
-      `}
-    >
-      <span
-        className={`
-          inline-block h-4 w-4 transform rounded-full bg-white shadow-sm
-          transition-transform duration-200
-          ${active ? 'translate-x-6' : 'translate-x-1'}
-        `}
-      />
-    </button>
-  )
-}
+// StatusToggle extracted to components/ui/StatusToggle.jsx
 
 function PostbackUrlField({ value, onSave, placeholder, saving }) {
   const [draft, setDraft] = useState(value || '')
@@ -158,12 +136,14 @@ function EditVendorModal({ isOpen, vendor, onClose, onSave }) {
 }
 
 function VendorsPage() {
-  const vendors = useStore((s) => s.vendors)
-  const loading = useStore((s) => s.vendorsLoading)
-  const fetchVendors = useStore((s) => s.fetchVendors)
-  const createVendor = useStore((s) => s.createVendor)
-  const updateVendor = useStore((s) => s.updateVendor)
-  const deleteVendor = useStore((s) => s.deleteVendor)
+  const { data: vendors = [], isLoading: loading } = useVendorsQuery()
+  const createVendorMut = useCreateVendorMutation()
+  const updateVendorMut = useUpdateVendorMutation()
+  const deleteVendorMut = useDeleteVendorMutation()
+
+  const createVendor = (payload) => createVendorMut.mutateAsync(payload)
+  const updateVendor = (id, payload) => updateVendorMut.mutateAsync({ id, payload })
+  const deleteVendor = (id) => deleteVendorMut.mutateAsync(id)
 
   const [vendorName, setVendorName] = useState('')
   const [vendorCode, setVendorCode] = useState('')
@@ -174,10 +154,6 @@ function VendorsPage() {
   const [savingUrlId, setSavingUrlId] = useState(null)
   const [search, setSearch] = useState('')
   const [editingVendor, setEditingVendor] = useState(null)
-
-  useEffect(() => {
-    fetchVendors({ force: true }).catch(() => {})
-  }, [fetchVendors])
 
   const filtered = search.trim()
     ? vendors.filter((v) => {
@@ -384,7 +360,7 @@ function VendorsPage() {
                         <span className="hidden sm:inline text-[11px] text-fg-subtle">
                           {isActive ? 'On' : 'Off'}
                         </span>
-                        <ActiveSwitch
+                        <StatusToggle
                           active={isActive}
                           label={isActive ? `Deactivate ${vendor.name}` : `Activate ${vendor.name}`}
                           disabled={togglingId === vendor.id}

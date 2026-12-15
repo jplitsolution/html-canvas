@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -29,7 +29,7 @@ import {
 } from 'lucide-react'
 import AppShell from '../components/ui/AppShell'
 import Button from '../components/ui/Button'
-import { getVisitDetail } from '../services/api/logs'
+import { useVisitDetailQuery } from '../hooks/queries/useAnalyticsQueries'
 import { formatDate } from '../utils/date'
 import {
   GLOBAL_CALLBACK_STATUSES,
@@ -828,29 +828,14 @@ function TimelineItemCard({ item, apiById, visit }) {
 function SessionDetailPage() {
   const { visitId } = useParams()
   const navigate = useNavigate()
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
-  const [detail, setDetail] = useState(null)
+  const {
+    data: detail = null,
+    isLoading: loading,
+    error: queryError,
+    refetch: load,
+  } = useVisitDetailQuery(visitId)
+  const error = queryError?.message || null
   const [viewMode, setViewMode] = useState('flow') // 'flow' | 'timeline'
-
-  const load = useCallback(async () => {
-    if (!visitId) return
-    setLoading(true)
-    setError(null)
-    try {
-      const data = await getVisitDetail(visitId)
-      setDetail(data)
-    } catch (err) {
-      setError(err.message || 'Failed to load session detail')
-      setDetail(null)
-    } finally {
-      setLoading(false)
-    }
-  }, [visitId])
-
-  useEffect(() => {
-    load()
-  }, [load])
 
   const visit = detail?.visit
   const apiById = useMemo(() => {
