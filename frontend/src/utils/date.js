@@ -101,13 +101,14 @@ export function timezoneAbbr(tz = DEFAULT_TIMEZONE) {
 }
 
 /** Format a real UTC/ISO timestamp using profile date format + timezone (default IST). */
-export function formatDate(dateString, formatOverride) {
+export function formatDate(dateString, formatOverride, tzOverride) {
   if (!dateString) return '—'
   const date = new Date(dateString)
   if (isNaN(date.getTime())) return String(dateString)
 
-  const { format: storedFormat, tz } = getSettings()
+  const { format: storedFormat, tz: storedTz } = getSettings()
   const format = formatOverride || storedFormat
+  const tz = tzOverride || storedTz
   const formatted = buildFormatted(partsFromDateInTz(date, tz), format)
   if (String(format).includes('Date only')) return formatted
   const abbr = timezoneAbbr(tz)
@@ -131,10 +132,11 @@ function formatChartParts(parts, format, hourly) {
  * Format aggregation bucket keys for charts.
  * Keys may already be wall-clock in the user's TZ (SQL) or full ISO (ES).
  */
-export function formatChartLabel(key, { hourly = false } = {}) {
+export function formatChartLabel(key, { hourly = false, timezone } = {}) {
   if (key == null || key === '') return '—'
   const s = String(key)
-  const { format, tz } = getSettings()
+  const { format, tz: storedTz } = getSettings()
+  const tz = timezone || storedTz
 
   const bare = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/)
   if (bare) {

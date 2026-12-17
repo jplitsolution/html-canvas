@@ -760,7 +760,7 @@ const CustomTooltip = ({ active, payload, label, hourly }) => {
   if (active && payload && payload.length) {
     const displayLabel =
       payload[0]?.payload?.label ||
-      (label != null ? formatChartLabel(label, { hourly }) : '')
+      (label != null ? formatChartLabel(label, { hourly, timezone: DEFAULT_TIMEZONE }) : '')
     return (
       <div className="rounded-xl border border-gray-800 bg-gray-900/95 p-3 text-white shadow-xl backdrop-blur-md">
         <p className="text-[10px] font-semibold text-gray-300">{displayLabel}</p>
@@ -851,7 +851,7 @@ function CampaignLogsPage() {
   const fetchCampaigns = useStore((s) => s.fetchCampaigns)
   const vendors = useStore((s) => s.vendors)
   const fetchVendors = useStore((s) => s.fetchVendors)
-  const timezone = useStore((s) => s.timezone) || DEFAULT_TIMEZONE
+  const timezone = DEFAULT_TIMEZONE
   const dateFormat = useStore((s) => s.dateFormat)
   const [searchParams] = useSearchParams()
   const paramCampaignId = searchParams.get('campaignId')
@@ -1237,7 +1237,7 @@ function CampaignLogsPage() {
     const series = aggs?.timeSeries || []
     return series.map((row) => ({
       ...row,
-      label: formatChartLabel(row.key, { hourly: isHourly }),
+      label: formatChartLabel(row.key, { hourly: isHourly, timezone: DEFAULT_TIMEZONE }),
     }))
     // dateFormat/timezone intentionally included so labels refresh with profile prefs
   }, [aggs, isHourly, dateFormat, timezone])
@@ -1246,7 +1246,7 @@ function CampaignLogsPage() {
     const series = aggs?.timeSeriesByEvent || []
     return series.map((row) => ({
       ...row,
-      label: formatChartLabel(row.key, { hourly: isHourly }),
+      label: formatChartLabel(row.key, { hourly: isHourly, timezone: DEFAULT_TIMEZONE }),
     }))
   }, [aggs, isHourly, dateFormat, timezone])
 
@@ -1997,7 +1997,7 @@ function CampaignLogsPage() {
                         onClick={() => openVisitDetail(row.visitId)}
                       >
                         <td className="px-4 py-3 text-xs font-mono text-gray-500 whitespace-nowrap">
-                          {row.timestamp ? formatDate(row.timestamp) : '—'}
+                          {row.timestamp ? formatDate(row.timestamp, undefined, DEFAULT_TIMEZONE) : '—'}
                         </td>
                         <td className="px-4 py-3 text-xs font-mono text-gray-800 font-semibold whitespace-nowrap">
                           {row.clickId || <span className="text-gray-300 font-normal">—</span>}

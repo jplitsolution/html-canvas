@@ -903,7 +903,7 @@ export const createSearchService = () => {
       }
     }
 
-    const tz = params.timezone || 'Asia/Kolkata';
+    const tz = DEFAULT_TIMEZONE;
     const formatLocalTime = (date) => {
       if (!date) return '';
       try {
@@ -936,14 +936,12 @@ export const createSearchService = () => {
         const campaignName = campaignMap.get(visit.campaignId) || (visit.campaignId ? `Campaign #${visit.campaignId}` : '');
         const vendorName = vendorMap.get(visit.vendorId) || visit.vidRaw || '';
         const localTime = formatLocalTime(visit.updatedAt || visit.createdAt);
-        const utcTime = (visit.updatedAt || visit.createdAt)?.toISOString?.() || '';
 
         return {
           visitId: visit.id,
           clickId: visit.clickId || '',
           rcid: visit.rcid || '',
           localTime,
-          utcTime,
           campaignId: visit.campaignId || '',
           campaignName,
           country: visit.country || '',
@@ -982,8 +980,7 @@ export const createSearchService = () => {
         { header: 'Visit ID', key: 'visitId', width: 12 },
         { header: 'Click ID', key: 'clickId', width: 28 },
         { header: 'RCID', key: 'rcid', width: 36 },
-        { header: `Time (${tz})`, key: 'localTime', width: 20 },
-        { header: 'UTC Time', key: 'utcTime', width: 24 },
+        { header: 'Time (IST)', key: 'localTime', width: 20 },
         { header: 'Campaign ID', key: 'campaignId', width: 14 },
         { header: 'Campaign Name', key: 'campaignName', width: 24 },
         { header: 'Country', key: 'country', width: 16 },
@@ -1025,8 +1022,7 @@ export const createSearchService = () => {
       'Visit ID',
       'Click ID',
       'RCID',
-      `Time (${tz})`,
-      'UTC Time',
+      'Time (IST)',
       'Campaign ID',
       'Campaign Name',
       'Country',
@@ -1064,7 +1060,6 @@ export const createSearchService = () => {
         r.clickId,
         r.rcid,
         r.localTime,
-        r.utcTime,
         r.campaignId,
         r.campaignName,
         r.country,
