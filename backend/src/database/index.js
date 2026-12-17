@@ -74,6 +74,7 @@ export const initDatabase = async () => {
   await ensureOperatorStatusJsonOnDailyStats(dataSource);
   await ensureChargeFieldsOnPostbacks(dataSource);
   await ensureMarketZeroConvAlertsSchema(dataSource);
+  await ensureVisitsUpdatedAtIndexes(dataSource);
   return dataSource;
 };
 
@@ -886,6 +887,39 @@ async function ensureMarketZeroConvAlertsSchema(ds) {
     }
   } catch (err) {
     console.warn('ensureMarketZeroConvAlertsSchema:', err.message);
+  }
+}
+
+async function ensureVisitsUpdatedAtIndexes(ds) {
+  const dbType = ds.options.type || 'postgres';
+  try {
+    if (dbType === 'postgres') {
+      await ds.query(`
+        CREATE INDEX IF NOT EXISTS "IDX_VISIT_UPDATED_AT_ID"
+        ON "visits" ("updated_at" DESC, "id" DESC)
+      `);
+      await ds.query(`
+        CREATE INDEX IF NOT EXISTS "IDX_VISIT_CAMPAIGN_UPDATED_AT_ID"
+        ON "visits" ("campaign_id", "updated_at" DESC, "id" DESC)
+      `);
+    } else if (dbType === 'mysql' || dbType === 'mariadb') {
+      for (const [idxName, cols] of [
+        ['IDX_VISIT_UPDATED_AT_ID', '`updated_at` DESC, `id` DESC'],
+        ['IDX_VISIT_CAMPAIGN_UPDATED_AT_ID', '`campaign_id`, `updated_at` DESC, `id` DESC'],
+      ]) {
+        const idxRows = await ds.query(
+          `SELECT COUNT(*) AS cnt FROM information_schema.STATISTICS
+           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'visits' AND INDEX_NAME = ?`,
+          [idxName],
+        );
+        const idxCnt = Number(idxRows?.[0]?.cnt ?? idxRows?.[0]?.CNT ?? 0);
+        if (!idxCnt) {
+          await ds.query(`CREATE INDEX \`${idxName}\` ON \`visits\` (${cols})`);
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('ensureVisitsUpdatedAtIndexes:', err.message);
   }
 }
 

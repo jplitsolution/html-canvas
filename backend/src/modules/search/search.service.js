@@ -853,56 +853,6 @@ export const createSearchService = () => {
       vendorMap.set(v.id, v.name ? `${v.name} (${v.code})` : v.code);
     });
 
-    const queryBuilder = getRepository(Visit).createQueryBuilder('visit');
-    applyVisitFilters(queryBuilder, params);
-
-    queryBuilder
-      .orderBy('visit.updatedAt', 'DESC')
-      .addOrderBy('visit.id', 'DESC')
-      .take(100000);
-
-    const visits = await queryBuilder.getMany();
-    const ids = visits.map((v) => v.id).filter(Boolean);
-
-    const eventCountByVisit = new Map();
-    const lastEventByVisit = new Map();
-    const chunkSize = 2000;
-    for (let i = 0; i < ids.length; i += chunkSize) {
-      const chunk = ids.slice(i, i + chunkSize);
-      const counts = await getRepository(VisitEvent)
-        .createQueryBuilder('e')
-        .select('e.visitId', 'visitId')
-        .addSelect('COUNT(e.id)', 'cnt')
-        .where('e.visitId IN (:...chunk)', { chunk })
-        .groupBy('e.visitId')
-        .getRawMany();
-      for (const row of counts) {
-        eventCountByVisit.set(Number(row.visitId), Number(row.cnt) || 0);
-      }
-
-      const dbType = getDataSource().options.type;
-      if (dbType === 'postgres') {
-        const lasts = await getRepository(VisitEvent)
-          .createQueryBuilder('e')
-          .distinctOn(['e.visitId'])
-          .where('e.visitId IN (:...chunk)', { chunk })
-          .orderBy('e.visitId', 'ASC')
-          .addOrderBy('e.createdAt', 'DESC')
-          .getMany();
-        for (const e of lasts) {
-          lastEventByVisit.set(e.visitId, e.eventType);
-        }
-      } else {
-        for (const id of chunk) {
-          const last = await getRepository(VisitEvent).findOne({
-            where: { visitId: id },
-            order: { createdAt: 'DESC' },
-          });
-          if (last) lastEventByVisit.set(id, last.eventType);
-        }
-      }
-    }
-
     const tz = DEFAULT_TIMEZONE;
     const formatLocalTime = (date) => {
       if (!date) return '';
@@ -929,94 +879,17 @@ export const createSearchService = () => {
       ? String(params.to).trim()
       : null;
 
-    const rows = visits
-      .map((visit) => {
-        const eventType = lastEventByVisit.get(visit.id) || '';
-        const eventCount = eventCountByVisit.get(visit.id) || 0;
-        const campaignName = campaignMap.get(visit.campaignId) || (visit.campaignId ? `Campaign #${visit.campaignId}` : '');
-        const vendorName = vendorMap.get(visit.vendorId) || visit.vidRaw || '';
-        const localTime = formatLocalTime(visit.updatedAt || visit.createdAt);
-
-        return {
-          visitId: visit.id,
-          clickId: visit.clickId || '',
-          rcid: visit.rcid || '',
-          localTime,
-          campaignId: visit.campaignId || '',
-          campaignName,
-          country: visit.country || '',
-          operator: visit.operator || '',
-          vendorId: visit.vendorId || '',
-          vendorName,
-          campid: visit.campid || '',
-          trackingCampid: visit.trackingCampid || '',
-          phone: visit.phone || '',
-          lastEvent: eventType,
-          eventCount,
-          status: visit.visitStatus || '',
-          ip: visit.ipAddress || '',
-          userAgent: visit.userAgent || '',
-        };
-      })
-      .filter((row) => {
-        if (!fromYmd && !toYmd) return true;
-        const localDate = String(row.localTime || '').slice(0, 10);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(localDate)) return true;
-        if (fromYmd && localDate < fromYmd) return false;
-        if (toYmd && localDate > toYmd) return false;
-        return true;
-      });
-
     const timestampStr = new Date().toISOString().replace(/[:.]/g, '-');
     const filenameBase = `campaign-logs-${Array.isArray(params.campaignId) ? 'all' : params.campaignId || 'all'}-${timestampStr}`;
 
-    if (format === 'xlsx') {
-      const ExcelJS = (await import('exceljs')).default;
-      const workbook = new ExcelJS.Workbook();
-      workbook.creator = 'TemplateCraft';
-      const sheet = workbook.addWorksheet('Campaign Logs');
+    let clientClosed = false;
+    res.on('close', () => {
+      clientClosed = true;
+    });
 
-      sheet.columns = [
-        { header: 'Visit ID', key: 'visitId', width: 12 },
-        { header: 'Click ID', key: 'clickId', width: 28 },
-        { header: 'RCID', key: 'rcid', width: 36 },
-        { header: 'Time (IST)', key: 'localTime', width: 20 },
-        { header: 'Campaign ID', key: 'campaignId', width: 14 },
-        { header: 'Campaign Name', key: 'campaignName', width: 24 },
-        { header: 'Country', key: 'country', width: 16 },
-        { header: 'Operator', key: 'operator', width: 16 },
-        { header: 'Vendor ID', key: 'vendorId', width: 12 },
-        { header: 'Vendor Name', key: 'vendorName', width: 20 },
-        { header: 'Campid', key: 'campid', width: 16 },
-        { header: 'Tracking Campid', key: 'trackingCampid', width: 18 },
-        { header: 'MSISDN', key: 'phone', width: 18 },
-        { header: 'Last Event', key: 'lastEvent', width: 18 },
-        { header: 'Event Count', key: 'eventCount', width: 12 },
-        { header: 'Status', key: 'status', width: 16 },
-        { header: 'IP Address', key: 'ip', width: 18 },
-        { header: 'User Agent', key: 'userAgent', width: 40 },
-      ];
-
-      sheet.getRow(1).font = { bold: true };
-      sheet.getRow(1).fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FFE0E7FF' },
-      };
-
-      rows.forEach((row) => sheet.addRow(row));
-
-      res.setHeader(
-        'Content-Type',
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      );
-      res.setHeader(
-        'Content-Disposition',
-        `attachment; filename="${filenameBase}.xlsx"`,
-      );
-      const buffer = await workbook.xlsx.writeBuffer();
-      return res.send(Buffer.from(buffer));
-    }
+    const isXlsx = format === 'xlsx';
+    let workbook = null;
+    let sheet = null;
 
     const headers = [
       'Visit ID',
@@ -1053,39 +926,232 @@ export const createSearchService = () => {
       return str;
     };
 
-    let csvContent = '\uFEFF' + headers.map(escapeCsv).join(',') + '\r\n';
-    for (const r of rows) {
-      const line = [
-        r.visitId,
-        r.clickId,
-        r.rcid,
-        r.localTime,
-        r.campaignId,
-        r.campaignName,
-        r.country,
-        r.operator,
-        r.vendorId,
-        r.vendorName,
-        r.campid,
-        r.trackingCampid,
-        r.phone,
-        r.lastEvent,
-        r.eventCount,
-        r.status,
-        r.ip,
-        r.userAgent,
-      ]
-        .map(escapeCsv)
-        .join(',');
-      csvContent += line + '\r\n';
+    if (isXlsx) {
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${filenameBase}.xlsx"`,
+      );
+      res.flushHeaders?.();
+
+      const ExcelJS = (await import('exceljs')).default;
+      workbook = new ExcelJS.stream.xlsx.WorkbookWriter({
+        stream: res,
+        useStyles: true,
+      });
+      workbook.creator = 'TemplateCraft';
+      sheet = workbook.addWorksheet('Campaign Logs');
+      sheet.columns = [
+        { header: 'Visit ID', key: 'visitId', width: 12 },
+        { header: 'Click ID', key: 'clickId', width: 28 },
+        { header: 'RCID', key: 'rcid', width: 36 },
+        { header: 'Time (IST)', key: 'localTime', width: 20 },
+        { header: 'Campaign ID', key: 'campaignId', width: 14 },
+        { header: 'Campaign Name', key: 'campaignName', width: 24 },
+        { header: 'Country', key: 'country', width: 16 },
+        { header: 'Operator', key: 'operator', width: 16 },
+        { header: 'Vendor ID', key: 'vendorId', width: 12 },
+        { header: 'Vendor Name', key: 'vendorName', width: 20 },
+        { header: 'Campid', key: 'campid', width: 16 },
+        { header: 'Tracking Campid', key: 'trackingCampid', width: 18 },
+        { header: 'MSISDN', key: 'phone', width: 18 },
+        { header: 'Last Event', key: 'lastEvent', width: 18 },
+        { header: 'Event Count', key: 'eventCount', width: 12 },
+        { header: 'Status', key: 'status', width: 16 },
+        { header: 'IP Address', key: 'ip', width: 18 },
+        { header: 'User Agent', key: 'userAgent', width: 40 },
+      ];
+      sheet.getRow(1).font = { bold: true };
+      sheet.getRow(1).fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFE0E7FF' },
+      };
+    } else {
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${filenameBase}.csv"`,
+      );
+      res.flushHeaders?.();
+      res.write('\uFEFF' + headers.map(escapeCsv).join(',') + '\r\n');
     }
 
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="${filenameBase}.csv"`,
-    );
-    return res.send(csvContent);
+    const dbType = getDataSource().options.type;
+    const batchSize = 10000;
+    let cursorUpdatedAt = null;
+    let cursorId = null;
+
+    while (!clientClosed) {
+      const qb = getRepository(Visit)
+        .createQueryBuilder('visit')
+        .select([
+          'visit.id AS "id"',
+          'visit.clickId AS "clickId"',
+          'visit.rcid AS "rcid"',
+          'visit.campaignId AS "campaignId"',
+          'visit.country AS "country"',
+          'visit.operator AS "operator"',
+          'visit.vendorId AS "vendorId"',
+          'visit.vidRaw AS "vidRaw"',
+          'visit.campid AS "campid"',
+          'visit.trackingCampid AS "trackingCampid"',
+          'visit.phone AS "phone"',
+          'visit.visitStatus AS "visitStatus"',
+          'visit.ipAddress AS "ipAddress"',
+          'visit.userAgent AS "userAgent"',
+          'visit.createdAt AS "createdAt"',
+          'visit.updatedAt AS "updatedAt"',
+        ]);
+      applyVisitFilters(qb, params);
+
+      if (cursorUpdatedAt !== null && cursorId !== null) {
+        qb.andWhere(
+          '(visit.updatedAt < :cursorUpdatedAt OR (visit.updatedAt = :cursorUpdatedAt AND visit.id < :cursorId))',
+          { cursorUpdatedAt: toDbDateParam(cursorUpdatedAt), cursorId },
+        );
+      }
+
+      qb.orderBy('visit.updatedAt', 'DESC')
+        .addOrderBy('visit.id', 'DESC')
+        .limit(batchSize);
+
+      const visits = await qb.getRawMany();
+      if (visits.length === 0 || clientClosed) break;
+
+      const lastVisit = visits[visits.length - 1];
+      cursorUpdatedAt = lastVisit.updatedAt;
+      cursorId = Number(lastVisit.id);
+
+      const ids = visits.map((v) => Number(v.id)).filter(Boolean);
+      const eventCountByVisit = new Map();
+      const lastEventByVisit = new Map();
+
+      if (ids.length > 0) {
+        const countsPromise = getRepository(VisitEvent)
+          .createQueryBuilder('e')
+          .select('e.visitId', 'visitId')
+          .addSelect('COUNT(e.id)', 'cnt')
+          .where('e.visitId IN (:...ids)', { ids })
+          .groupBy('e.visitId')
+          .getRawMany();
+
+        const lastsPromise =
+          dbType === 'postgres'
+            ? getRepository(VisitEvent)
+                .createQueryBuilder('e')
+                .select('e.visitId', 'visitId')
+                .addSelect('e.eventType', 'eventType')
+                .distinctOn(['e.visitId'])
+                .where('e.visitId IN (:...ids)', { ids })
+                .orderBy('e.visitId', 'ASC')
+                .addOrderBy('e.createdAt', 'DESC')
+                .getRawMany()
+            : Promise.all(
+                ids.map((id) =>
+                  getRepository(VisitEvent).findOne({
+                    where: { visitId: id },
+                    order: { createdAt: 'DESC' },
+                  }),
+                ),
+              );
+
+        const [counts, lasts] = await Promise.all([countsPromise, lastsPromise]);
+        for (const row of counts) {
+          eventCountByVisit.set(Number(row.visitId), Number(row.cnt) || 0);
+        }
+        for (const e of lasts) {
+          if (e) lastEventByVisit.set(Number(e.visitId), e.eventType);
+        }
+      }
+
+      const csvLines = isXlsx ? null : [];
+      for (const visit of visits) {
+        const vid = Number(visit.id);
+        const eventType = lastEventByVisit.get(vid) || '';
+        const eventCount = eventCountByVisit.get(vid) || 0;
+        const campaignId = visit.campaignId ? Number(visit.campaignId) : '';
+        const campaignName =
+          campaignMap.get(campaignId) ||
+          (campaignId ? `Campaign #${campaignId}` : '');
+        const vendorId = visit.vendorId ? Number(visit.vendorId) : '';
+        const vendorName = vendorMap.get(vendorId) || visit.vidRaw || '';
+        const localTime = formatLocalTime(visit.updatedAt || visit.createdAt);
+
+        if (fromYmd || toYmd) {
+          const localDate = String(localTime || '').slice(0, 10);
+          if (/^\d{4}-\d{2}-\d{2}$/.test(localDate)) {
+            if (fromYmd && localDate < fromYmd) continue;
+            if (toYmd && localDate > toYmd) continue;
+          }
+        }
+
+        const row = {
+          visitId: vid,
+          clickId: visit.clickId || '',
+          rcid: visit.rcid || '',
+          localTime,
+          campaignId,
+          campaignName,
+          country: visit.country || '',
+          operator: visit.operator || '',
+          vendorId,
+          vendorName,
+          campid: visit.campid || '',
+          trackingCampid: visit.trackingCampid || '',
+          phone: visit.phone || '',
+          lastEvent: eventType,
+          eventCount,
+          status: visit.visitStatus || '',
+          ip: visit.ipAddress || '',
+          userAgent: visit.userAgent || '',
+        };
+
+        if (isXlsx) {
+          sheet.addRow(row).commit();
+        } else {
+          csvLines.push(
+            [
+              row.visitId,
+              row.clickId,
+              row.rcid,
+              row.localTime,
+              row.campaignId,
+              row.campaignName,
+              row.country,
+              row.operator,
+              row.vendorId,
+              row.vendorName,
+              row.campid,
+              row.trackingCampid,
+              row.phone,
+              row.lastEvent,
+              row.eventCount,
+              row.status,
+              row.ip,
+              row.userAgent,
+            ]
+              .map(escapeCsv)
+              .join(','),
+          );
+        }
+      }
+
+      if (!isXlsx && csvLines.length > 0 && !clientClosed) {
+        res.write(csvLines.join('\r\n') + '\r\n');
+      }
+
+      if (visits.length < batchSize || !cursorUpdatedAt) break;
+    }
+
+    if (isXlsx) {
+      await workbook.commit();
+      return;
+    }
+    return res.end();
   };
 
   return {
