@@ -4,20 +4,20 @@
 
 /* ── Professional light design tokens ─────────────────────────────────── */
 :root {
-  --bg-base: #f9fafb;
-  --bg-muted: #f3f4f6;
+  --bg-base: #eef3fb;
+  --bg-muted: #e6edf7;
   --bg-elevated: #ffffff;
-  --bg-subtle: #f9fafb;
-  --bg-canvas: #e5e7eb;
-  --bg-overlay: rgb(17 24 39 / 0.45);
+  --bg-subtle: #f5f8fd;
+  --bg-canvas: #eef3fb;
+  --bg-overlay: rgb(15 23 42 / 0.45);
 
-  --fg: #111827;
-  --fg-muted: #6b7280;
-  --fg-subtle: #9ca3af;
+  --fg: #0f172a;
+  --fg-muted: #64748b;
+  --fg-subtle: #94a3b8;
   --fg-inverse: #ffffff;
 
-  --border: #e5e7eb;
-  --border-strong: #d1d5db;
+  --border: #dbe4f0;
+  --border-strong: #c3d0e3;
   --border-focus: #2563eb;
 
   --accent: #2563eb;
@@ -43,18 +43,28 @@
   --info-muted: #eff6ff;
 
   --ring: rgb(37 99 235 / 0.2);
-  --shadow-color: rgb(17 24 39 / 0.06);
-  --shadow-sm: 0 1px 2px var(--shadow-color);
-  --shadow-md: 0 1px 3px rgb(17 24 39 / 0.08), 0 1px 2px rgb(17 24 39 / 0.04);
-  --shadow-lg: 0 4px 6px -1px rgb(17 24 39 / 0.08), 0 2px 4px -2px rgb(17 24 39 / 0.04);
-  --shadow-xl: 0 10px 15px -3px rgb(17 24 39 / 0.08), 0 4px 6px -4px rgb(17 24 39 / 0.04);
+  --shadow-color: rgb(15 23 42 / 0.06);
+  --shadow-2xs: 0 1px 2px rgb(15 23 42 / 0.04);
+  --shadow-xs: 0 1px 3px rgb(15 23 42 / 0.05), 0 6px 16px -6px rgb(37 99 235 / 0.08);
+  --shadow-sm: 0 1px 3px rgb(15 23 42 / 0.06), 0 6px 16px -6px rgb(30 41 59 / 0.08);
+  --shadow-md: 0 4px 10px -2px rgb(15 23 42 / 0.07), 0 12px 24px -8px rgb(37 99 235 / 0.10);
+  --shadow-lg: 0 10px 20px -4px rgb(15 23 42 / 0.08), 0 4px 8px -4px rgb(15 23 42 / 0.04);
+  --shadow-xl: 0 18px 32px -6px rgb(15 23 42 / 0.12), 0 6px 12px -4px rgb(37 99 235 / 0.08);
 
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
   --radius-xl: 12px;
 
-  --sidebar-width: 240px;
+  --sidebar-width: 244px;
+  --sidebar-bg: #0f172a;
+  --sidebar-surface: #1e293b;
+  --sidebar-border: #1e293b;
+  --sidebar-fg: #f8fafc;
+  --sidebar-fg-muted: #94a3b8;
+  --sidebar-hover: rgb(255 255 255 / 0.08);
+  --sidebar-active-bg: #2563eb;
+  --sidebar-active-fg: #ffffff;
 
   --motion-fast: 120ms;
   --motion-normal: 180ms;
@@ -112,6 +122,8 @@
   --radius-lg: var(--radius-lg);
   --radius-xl: var(--radius-xl);
 
+  --shadow-2xs: var(--shadow-2xs);
+  --shadow-xs: var(--shadow-xs);
   --shadow-sm: var(--shadow-sm);
   --shadow-md: var(--shadow-md);
   --shadow-lg: var(--shadow-lg);
@@ -122,10 +134,11 @@
   html {
     color-scheme: light;
     scroll-behavior: smooth !important;
+    background-color: var(--bg-base);
   }
 
   body {
-    @apply bg-bg-base text-fg font-sans antialiased;
+    @apply text-fg font-sans antialiased bg-transparent;
   }
 
   ::selection {
@@ -158,24 +171,30 @@
 }
 
 .surface-card {
-  background: var(--bg-elevated);
+  background: rgb(255 255 255 / 0.94);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-sm), inset 0 1px 0 rgb(255 255 255 / 0.9);
 }
 
 .surface-card-interactive {
-  background: var(--bg-elevated);
+  background: rgb(255 255 255 / 0.94);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-sm), inset 0 1px 0 rgb(255 255 255 / 0.9);
   transition: border-color var(--motion-normal) var(--ease-standard),
-    box-shadow var(--motion-normal) var(--ease-standard);
+    box-shadow var(--motion-normal) var(--ease-standard),
+    transform var(--motion-normal) var(--ease-standard);
 }
 
 .surface-card-interactive:hover {
   border-color: var(--border-strong);
   box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
 }
 
 input, textarea, select {
@@ -193,6 +212,18 @@ input:focus, textarea:focus, select:focus {
   @apply w-full flex-1 px-6 lg:px-8 py-6 lg:py-8 max-w-7xl;
 }
 
+/* Global frosted glass & depth for workspace cards without touching live funnel HTML */
+.page-container .rounded-2xl:is(.bg-white, .bg-bg-elevated) {
+  background-color: rgb(255 255 255 / 0.93);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-color: rgb(203 213 225 / 0.85);
+}
+
+.page-container .rounded-2xl:is(.bg-white, .bg-bg-elevated):not([class*="hover:shadow"]) {
+  box-shadow: var(--shadow-sm), inset 0 1px 0 rgb(255 255 255 / 0.9);
+}
+
 .page-header {
   @apply mb-6 pb-6 border-b border-border;
 }
@@ -206,15 +237,42 @@ input:focus, textarea:focus, select:focus {
 }
 
 .sidebar-nav-link {
-  @apply flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-md transition-colors;
+  @apply flex items-center gap-2.5 px-3 py-2 text-[13px] font-medium rounded-lg transition-all duration-150 border border-transparent;
 }
 
 .sidebar-nav-link-active {
-  @apply bg-accent-muted text-accent;
+  background-color: var(--sidebar-active-bg);
+  color: var(--sidebar-active-fg);
+  border-color: rgb(96 165 250 / 0.35);
+  box-shadow: 0 4px 12px -2px rgb(37 99 235 / 0.35);
+  font-weight: 600;
 }
 
 .sidebar-nav-link-inactive {
-  @apply text-fg-muted hover:text-fg hover:bg-bg-muted;
+  color: var(--sidebar-fg-muted);
+}
+
+.sidebar-nav-link-inactive:hover {
+  color: var(--sidebar-fg);
+  background-color: var(--sidebar-hover);
+}
+
+.dark-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.dark-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dark-scroll::-webkit-scrollbar-thumb {
+  background: rgb(148 163 184 / 0.25);
+  border-radius: 9999px;
+}
+
+.dark-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgb(148 163 184 / 0.45);
 }
 
 .data-table {
@@ -298,7 +356,7 @@ input:focus, textarea:focus, select:focus {
 
 .bg-dot-grid {
   background-color: var(--bg-canvas);
-  background-image: radial-gradient(var(--border) 1px, transparent 0);
+  background-image: radial-gradient(#cbd5e1 1px, transparent 0);
   background-size: 20px 20px;
 }
 

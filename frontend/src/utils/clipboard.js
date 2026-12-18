@@ -1,5 +1,5 @@
 export function copyWithExecCommand(text) {
-  let success = false;
+  let success
   try {
     const el = document.createElement('textarea');
     el.value = text;

@@ -132,8 +132,11 @@ function CacheManagementPage() {
   )
 
   useEffect(() => {
-    loadStats()
-    loadKeys('*')
+    const timer = setTimeout(() => {
+      void loadStats()
+      void loadKeys('*')
+    }, 0)
+    return () => clearTimeout(timer)
   }, [loadStats, loadKeys])
 
   const logActivity = (scope, message, deletedCount, success = true) => {

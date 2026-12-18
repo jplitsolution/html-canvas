@@ -158,11 +158,14 @@ function EditMarketModal({ isOpen, market, onClose, onUpdated }) {
   const addToast = useStore((s) => s.addToast)
 
   useEffect(() => {
-    if (!market || !isOpen) return
-    setCountryName(market.countryName || '')
-    setCountryCode(market.countryCode || '')
-    setOperatorName(market.operatorName || '')
-    setOperatorCode(market.operatorCode || '')
+    if (!market || !isOpen) return undefined
+    const timer = setTimeout(() => {
+      setCountryName(market.countryName || '')
+      setCountryCode(market.countryCode || '')
+      setOperatorName(market.operatorName || '')
+      setOperatorCode(market.operatorCode || '')
+    }, 0)
+    return () => clearTimeout(timer)
   }, [market, isOpen])
 
   const handleSave = async () => {
@@ -238,12 +241,13 @@ function AlertSettingsModal({ isOpen, onClose }) {
   const addToast = useStore((s) => s.addToast)
 
   useEffect(() => {
-    if (!isOpen) return
+    if (!isOpen) return undefined
     let active = true
-    setLoading(true)
-    alertsApi
-      .getAlertSettings()
-      .then((data) => {
+    Promise.resolve().then(async () => {
+      if (!active) return
+      setLoading(true)
+      try {
+        const data = await alertsApi.getAlertSettings()
         if (!active || !data) return
         setChannel(data.channel || 'both')
         setEmailTo(data.emailTo || '')
@@ -251,13 +255,12 @@ function AlertSettingsModal({ isOpen, onClose }) {
         setTelegramChatId(data.telegramChatId || '')
         setCooldownMinutes(data.cooldownMinutes ?? 60)
         setFallbacks(data.fallbacks || {})
-      })
-      .catch((err) => {
+      } catch (err) {
         if (active) addToast(err.message || 'Failed to load alert settings', 'error')
-      })
-      .finally(() => {
+      } finally {
         if (active) setLoading(false)
-      })
+      }
+    })
     return () => {
       active = false
     }

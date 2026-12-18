@@ -34,11 +34,16 @@ export default function SearchableSelect({
 
   // Focus search input when dropdown opens
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return undefined
+    const resetTimer = setTimeout(() => {
       setSearchTerm('')
-      setTimeout(() => {
-        searchInputRef.current?.focus()
-      }, 50)
+    }, 0)
+    const focusTimer = setTimeout(() => {
+      searchInputRef.current?.focus()
+    }, 50)
+    return () => {
+      clearTimeout(resetTimer)
+      clearTimeout(focusTimer)
     }
   }, [isOpen])
 
@@ -126,10 +131,10 @@ export default function SearchableSelect({
         }}
         className={`w-full h-[38px] flex items-center justify-between gap-2 px-3 text-sm bg-white border rounded-md shadow-2xs cursor-pointer select-none ${
           disabled
-            ? 'opacity-60 cursor-not-allowed bg-gray-50 border-gray-200 text-gray-400'
+            ? 'opacity-60 cursor-not-allowed bg-slate-50 border-slate-200 text-slate-400'
             : isOpen
-              ? 'border-blue-500 ring-2 ring-blue-500/20 text-gray-900'
-              : 'border-gray-300 text-gray-800'
+              ? 'border-blue-500 ring-2 ring-blue-500/20 text-slate-900'
+              : 'border-slate-300 text-slate-800'
         }`}
       >
         <span className="truncate flex-1 text-left font-normal">
@@ -141,14 +146,14 @@ export default function SearchableSelect({
             <button
               type="button"
               onClick={handleClear}
-              className="p-0.5 text-gray-400 hover:text-gray-600 rounded-full"
+              className="p-0.5 text-slate-400 hover:text-slate-600 rounded-full"
               title="Clear selection"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           )}
           <ChevronDown
-            className={`w-4 h-4 text-gray-500 transition-transform duration-150 ${
+            className={`w-4 h-4 text-slate-500 transition-transform duration-150 ${
               isOpen ? 'rotate-180 text-blue-600' : ''
             }`}
           />
@@ -157,18 +162,18 @@ export default function SearchableSelect({
 
       {/* Popover Dropdown */}
       {isOpen && (
-        <div className="absolute left-0 top-full mt-1 w-full min-w-[240px] max-w-[340px] bg-white border border-gray-200 rounded-lg shadow-xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-100">
+        <div className="absolute left-0 top-full mt-1 w-full min-w-[240px] max-w-[340px] bg-white border border-slate-200 rounded-lg shadow-xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-100">
           {/* Search Box */}
-          <div className="p-2 border-b border-gray-100 bg-gray-50/70">
+          <div className="p-2 border-b border-slate-100 bg-slate-50/70">
             <div className="relative flex items-center">
-              <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
               <input
                 ref={searchInputRef}
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder={searchPlaceholder}
-                className="w-full text-xs sm:text-sm pl-8 pr-7 py-1.5 border border-gray-200 rounded-md bg-white text-gray-800 placeholder:text-gray-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                className="w-full text-xs sm:text-sm pl-8 pr-7 py-1.5 border border-slate-200 rounded-md bg-white text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') {
                     setIsOpen(false)
@@ -179,7 +184,7 @@ export default function SearchableSelect({
                 <button
                   type="button"
                   onClick={() => setSearchTerm('')}
-                  className="absolute right-2 text-gray-400 hover:text-gray-600 p-0.5"
+                  className="absolute right-2 text-slate-400 hover:text-slate-600 p-0.5"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -197,7 +202,7 @@ export default function SearchableSelect({
                 className={`w-full px-3 py-2 text-left flex items-center justify-between text-xs sm:text-sm cursor-pointer ${
                   (multiple ? selectedValues.length === 0 : !value)
                     ? 'bg-blue-50 text-blue-800 font-semibold'
-                    : 'text-gray-700 hover:bg-gray-50'
+                    : 'text-slate-700 hover:bg-slate-50'
                 }`}
               >
                 <span>{allOptionLabel}</span>
@@ -220,13 +225,13 @@ export default function SearchableSelect({
                     className={`w-full px-3 py-2 text-left flex items-center justify-between text-xs sm:text-sm cursor-pointer ${
                       isSelected
                         ? 'bg-blue-50 text-blue-800 font-semibold'
-                        : 'text-gray-700 hover:bg-blue-50/40 hover:text-gray-900'
+                        : 'text-slate-700 hover:bg-blue-50/40 hover:text-slate-900'
                     }`}
                   >
                     <div className="truncate pr-2">
                       <div className="truncate">{opt.label}</div>
                       {opt.sublabel ? (
-                        <div className="text-[11px] text-gray-400 truncate">
+                        <div className="text-[11px] text-slate-400 truncate">
                           {opt.sublabel}
                         </div>
                       ) : null}
@@ -238,7 +243,7 @@ export default function SearchableSelect({
                 )
               })
             ) : (
-              <div className="py-4 px-3 text-center text-xs text-gray-400">
+              <div className="py-4 px-3 text-center text-xs text-slate-400">
                 No matches found
               </div>
             )}

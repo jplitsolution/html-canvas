@@ -47,7 +47,7 @@ return (
 
 <button
 onClick={() => setIsModalOpen(true)}
-className="px-5 py-3 rounded-xl bg-indigo-600 text-white"
+className="px-5 py-3 rounded-xl bg-blue-600 text-white"
 >
 Upload Image
 </button>

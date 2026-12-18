@@ -46,12 +46,14 @@ export default function ImageUploadModal({
 
   // Reset modal state when closed
   useEffect(() => {
-    if (!isOpen) {
+    if (isOpen) return undefined;
+    const timer = setTimeout(() => {
       setSelectedFile(null);
       revokePreview();
       setError(null);
       setIsUploading(false);
-    }
+    }, 0);
+    return () => clearTimeout(timer);
   }, [isOpen, revokePreview]);
 
   // Drag and Drop Event Handlers
@@ -176,7 +178,7 @@ export default function ImageUploadModal({
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800/80">
           <h2 className="text-lg font-bold text-white font-display flex items-center gap-2">
-            <Upload className="w-5 h-5 text-indigo-400" />
+            <Upload className="w-5 h-5 text-blue-400" />
             Upload Asset
           </h2>
           {!isUploading && (
@@ -211,9 +213,9 @@ export default function ImageUploadModal({
             onClick={previewUrl ? null : triggerFileInput}
             className={`relative min-h-[220px] rounded-xl border-2 border-dashed flex flex-col items-center justify-center p-6 text-center cursor-pointer transition-all duration-200 ${
               previewUrl 
-                ? 'border-indigo-500 bg-slate-950/20' 
+                ? 'border-blue-500 bg-slate-950/20' 
                 : isDragging
-                ? 'border-indigo-400 bg-indigo-500/10 scale-[0.98]'
+                ? 'border-blue-400 bg-blue-500/10 scale-[0.98]'
                 : 'border-slate-800 bg-slate-950/40 hover:border-slate-700 hover:bg-slate-950/60'
             }`}
           >
@@ -259,13 +261,13 @@ export default function ImageUploadModal({
             ) : (
               // Idle Dropzone Content
               <div className="flex flex-col items-center gap-3">
-                <div className="w-12 h-12 rounded-full bg-indigo-950/50 flex items-center justify-center border border-indigo-900/30">
-                  <Upload className="w-6 h-6 text-indigo-400" />
+                <div className="w-12 h-12 rounded-full bg-blue-950/50 flex items-center justify-center border border-blue-900/30">
+                  <Upload className="w-6 h-6 text-blue-400" />
                 </div>
                 <div>
                   <p className="text-sm font-semibold text-slate-200">
                     Drag and drop your image here, or{' '}
-                    <span className="text-indigo-400 hover:underline">browse</span>
+                    <span className="text-blue-400 hover:underline">browse</span>
                   </p>
                   <p className="text-xs text-slate-500 mt-1">
                     Supports PNG, JPG, WEBP, and GIF (Max 5MB)
@@ -315,7 +317,7 @@ Use as Background + Text
         {isUploading && (
           <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-xs flex flex-col items-center justify-center z-50 animate-fade-in">
             <div className="flex flex-col items-center gap-3">
-              <Loader2 className="w-12 h-12 text-indigo-500 animate-spin" />
+              <Loader2 className="w-12 h-12 text-blue-500 animate-spin" />
               <p className="text-slate-200 font-semibold text-sm animate-pulse">
                 Uploading to Cloudinary...
               </p>

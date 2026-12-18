@@ -38,12 +38,16 @@ function CampaignFlowSummary({ campaign, onSaveMode }) {
   const [draftAfterIdentity, setDraftAfterIdentity] = useState(savedAfterIdentity)
   const [saving, setSaving] = useState(false)
 
+  const flowLocked = campaign?.flowConfig?.isLocked
   useEffect(() => {
-    setDraftMode(currentMode)
-    setDraftEntry(savedEntry)
-    setDraftAfterIdentity(savedAfterIdentity)
-    setIsLocked(Boolean(campaign?.flowConfig?.isLocked ?? (currentMode === 'ORANGE_BF')))
-  }, [campaign?.id, currentMode, savedEntry, savedAfterIdentity, campaign?.flowConfig?.isLocked])
+    const timer = setTimeout(() => {
+      setDraftMode(currentMode)
+      setDraftEntry(savedEntry)
+      setDraftAfterIdentity(savedAfterIdentity)
+      setIsLocked(Boolean(flowLocked ?? (currentMode === 'ORANGE_BF')))
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [campaign?.id, currentMode, savedEntry, savedAfterIdentity, flowLocked])
 
   const previewConfig = useMemo(() => {
     if (

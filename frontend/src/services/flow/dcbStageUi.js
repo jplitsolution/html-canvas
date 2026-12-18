@@ -223,7 +223,9 @@ export function setDcbEditorPreview(editor, mode) {
         .forEach((el) => {
           el.style.removeProperty('display')
         })
-    } catch (_) {}
+    } catch {
+      /* ignore canvas DOM cleanup errors */
+    }
     return
   }
   const isPinOrOtp = mode === 'pin' || mode === 'otp'
@@ -290,5 +292,7 @@ export function setDcbEditorPreview(editor, mode) {
         if (group) group.style.removeProperty('display')
       })
     }
-  } catch (_) {}
+  } catch {
+    /* ignore preview style toggle errors */
+  }
 }

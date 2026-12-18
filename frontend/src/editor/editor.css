@@ -26,7 +26,8 @@
 
 /* Drop zone visual feedback */
 .tc-drop-zone {
-  border: 2px solid var(--border);
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow: 0 12px 36px -8px rgba(15, 23, 42, 0.14), 0 2px 6px -1px rgba(15, 23, 42, 0.06);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -105,13 +106,13 @@ body.tc-is-dragging .tc-blocks-mount .gjs-block {
 
 /* Keep selection & resize handles visible */
 .tc-builder .gjs-selected {
-  outline: 2px solid #6366f1 !important;
+  outline: 2px solid #2563eb !important;
   outline-offset: 2px;
-  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.15) !important;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.14) !important;
 }
 
 .tc-builder .gjs-hovered {
-  outline: 1.5px dashed #818cf8 !important;
+  outline: 1.5px dashed #3b82f6 !important;
   outline-offset: 1px;
 }
 
@@ -150,7 +151,7 @@ body.tc-is-dragging .tc-blocks-mount .gjs-block {
   pointer-events: auto !important;
   width: 10px !important;
   height: 10px !important;
-  border: 2px solid #6366f1 !important;
+  border: 2px solid #2563eb !important;
   border-radius: 2px;
   background-color: #fff !important;
   box-sizing: border-box;
@@ -276,8 +277,8 @@ body.tc-is-dragging .tc-blocks-mount .gjs-block {
 
 .tc-advanced-styles-host .gjs-sm-sector-title.gjs-sm-open {
   border-bottom: 1px solid #e2e8f0 !important;
-  color: #6366f1 !important;
-  border-left: 3px solid #6366f1 !important;
+  color: #2563eb !important;
+  border-left: 3px solid #2563eb !important;
 }
 
 /* Caret indicator alignment */
@@ -369,8 +370,8 @@ body.tc-is-dragging .tc-blocks-mount .gjs-block {
 .tc-advanced-styles-host .gjs-field:focus-within,
 .tc-advanced-styles-host .gjs-sm-field:focus-within,
 .tc-advanced-traits-host .gjs-field:focus-within {
-  border-color: #6366f1 !important;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12) !important;
+  border-color: #2563eb !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
   background: #ffffff !important;
 }
 
@@ -427,7 +428,7 @@ body.tc-is-dragging .tc-blocks-mount .gjs-block {
 .tc-advanced-styles-host .gjs-sm-btn.gjs-pn-active,
 .tc-advanced-styles-host .gjs-sm-btn.gjs-sm-active {
   background: #ffffff !important;
-  color: #6366f1 !important;
+  color: #2563eb !important;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08) !important;
   font-weight: 700 !important;
 }
@@ -636,9 +637,9 @@ body.tc-is-dragging .tc-blocks-mount .gjs-block:active {
 }
 
 .tc-blocks-mount .gjs-block:hover {
-  border-color: #6366f1 !important;
-  box-shadow: 0 10px 15px -3px rgba(99, 102, 241, 0.08), 0 4px 6px -4px rgba(99, 102, 241, 0.08) !important;
-  transform: translateY(-2px);
+  border-color: #2563eb !important;
+  box-shadow: 0 8px 16px -4px rgba(37, 99, 235, 0.1), 0 2px 6px -2px rgba(37, 99, 235, 0.06) !important;
+  transform: translateY(-1px);
 }
 
 .tc-blocks-mount .gjs-block__media {

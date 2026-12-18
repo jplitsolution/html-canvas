@@ -107,8 +107,11 @@ function EditCampaignModal({ isOpen, campaign, onClose, onUpdated }) {
   const addToast = useStore((s) => s.addToast)
 
   useEffect(() => {
-    if (!campaign || !isOpen) return
-    setName(campaign.name || '')
+    if (!campaign || !isOpen) return undefined
+    const timer = setTimeout(() => {
+      setName(campaign.name || '')
+    }, 0)
+    return () => clearTimeout(timer)
   }, [campaign, isOpen])
 
   const handleSave = async () => {

@@ -31,26 +31,23 @@ function CampaignCappingModal({ isOpen, onClose, campaignId }) {
   }, [isOpen, fetchCampaigns])
 
   useEffect(() => {
-    if (!campaign || String(campaign.id) !== String(campaignId)) return
-    setCappingEnabledDraft(Boolean(campaign.cappingEnabled))
-    setCappingMetricDraft(campaign.cappingMetric || 'conversions')
-    setCappingLimitDraft(
-      campaign.cappingLimit != null ? String(campaign.cappingLimit) : '',
-    )
-    setCappingActionDraft(campaign.cappingAction || 'stop')
-    setFallbackCampaignIdDraft(
-      campaign.fallbackCampaignId != null ? String(campaign.fallbackCampaignId) : '',
-    )
-    setCappingIntervalDraft(campaign.cappingInterval || 'daily')
+    if (!campaign || String(campaign.id) !== String(campaignId)) return undefined
+    const timer = setTimeout(() => {
+      setCappingEnabledDraft(Boolean(campaign.cappingEnabled))
+      setCappingMetricDraft(campaign.cappingMetric || 'conversions')
+      setCappingLimitDraft(
+        campaign.cappingLimit != null ? String(campaign.cappingLimit) : '',
+      )
+      setCappingActionDraft(campaign.cappingAction || 'stop')
+      setFallbackCampaignIdDraft(
+        campaign.fallbackCampaignId != null ? String(campaign.fallbackCampaignId) : '',
+      )
+      setCappingIntervalDraft(campaign.cappingInterval || 'daily')
+    }, 0)
+    return () => clearTimeout(timer)
   }, [
     campaignId,
-    campaign?.id,
-    campaign?.cappingEnabled,
-    campaign?.cappingMetric,
-    campaign?.cappingLimit,
-    campaign?.cappingAction,
-    campaign?.fallbackCampaignId,
-    campaign?.cappingInterval,
+    campaign,
     isOpen,
   ])
 

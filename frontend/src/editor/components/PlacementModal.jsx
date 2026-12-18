@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Image, Layout, X, Type } from 'lucide-react'
 
 export function PlacementModal({
@@ -7,17 +7,9 @@ export function PlacementModal({
   onConfirm,
   imageUrl,
   uploading = false,
-  hasSelectedSection = false,
 }) {
   const [selected, setSelected] = useState('inline')
   const [overlayText, setOverlayText] = useState('Your headline here')
-
-  useEffect(() => {
-    if (isOpen) {
-      setSelected('inline')
-      setOverlayText('Your headline here')
-    }
-  }, [isOpen, imageUrl])
 
   if (!isOpen || !imageUrl) return null
 
@@ -68,7 +60,7 @@ export function PlacementModal({
                 : 'border-border hover:border-border-strong bg-bg-subtle'
             }`}
           >
-            <Layout className="w-5 h-5 mb-1.5 text-green-600" />
+            <Layout className="w-5 h-5 mb-1.5 text-emerald-600" />
             <p className="text-xs font-semibold text-fg">Set as background</p>
             <p className="text-[11px] text-fg-muted mt-0.5 leading-tight">Apply to active section</p>
           </button>
@@ -82,7 +74,7 @@ export function PlacementModal({
                 : 'border-border hover:border-border-strong bg-bg-subtle'
             }`}
           >
-            <Layout className="w-5 h-5 mb-1.5 text-indigo-500" />
+            <Layout className="w-5 h-5 mb-1.5 text-accent" />
             <p className="text-xs font-semibold text-fg">New banner section</p>
             <p className="text-[11px] text-fg-muted mt-0.5 leading-tight">Full-width banner with text</p>
           </button>

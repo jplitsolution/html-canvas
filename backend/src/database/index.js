@@ -50,6 +50,10 @@ export const initDatabase = async () => {
   });
 
   await dataSource.initialize();
+  if (String(process.env.SKIP_DB_PATCHES || '').toLowerCase() === 'true') {
+    console.log('SKIP_DB_PATCHES=true — skipping startup schema patches (zero DB mutations).');
+    return dataSource;
+  }
   await ensureUserStatusColumn(dataSource);
   // Postbacks / HE base schema must exist before campid / unique-msisdn patches.
   await ensurePostbacksAndHeSchema(dataSource);

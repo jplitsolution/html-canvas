@@ -18,11 +18,15 @@ const start = async () => {
     console.log('Database initialized successfully.');
 
     await searchService.init();
-    startAnalyticsScheduler();
-    startDelayedChecksubWorker();
-    startZeroConversionAlertWorker().catch((err) =>
-      console.warn('ZeroConversionAlertWorker startup skipped:', err.message),
-    );
+    if (String(process.env.DISABLE_WORKERS || '').toLowerCase() === 'true') {
+      console.log('DISABLE_WORKERS=true — skipping analytics, delayed checksub, and alert background workers.');
+    } else {
+      startAnalyticsScheduler();
+      startDelayedChecksubWorker();
+      startZeroConversionAlertWorker().catch((err) =>
+        console.warn('ZeroConversionAlertWorker startup skipped:', err.message),
+      );
+    }
 
     const app = await createApp();
 

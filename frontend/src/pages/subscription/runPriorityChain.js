@@ -23,7 +23,7 @@ async function runPriorityChain({
 }) {
   console.groupCollapsed(
     `%c[Priority Chain] START — ${actions.length} step(s)`,
-    'color:#6366f1;font-weight:bold',
+    'color:#2563eb;font-weight:bold',
   )
   console.log('Button label:', (node.textContent || '').trim().slice(0, 80) || '(no label)')
   console.table(

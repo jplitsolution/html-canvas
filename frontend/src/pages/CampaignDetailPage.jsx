@@ -1,116 +1,45 @@
-import { memo, useEffect, useState, useMemo, useCallback } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
+  AlertCircle,
   ArrowLeft,
   ExternalLink,
+  FileText,
   Pencil,
   Settings,
-  FileText,
-  Copy,
-  Store,
-  Plus,
-  Trash2,
-  AlertCircle,
-  Check,
-  Download,
-  FileCode,
-  Calendar,
-  RefreshCw,
   SlidersHorizontal,
+  Store,
 } from 'lucide-react'
 import useStore from '../store/useStore'
 import AppShell from '../components/ui/AppShell'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
-import Modal from '../components/common/Modal'
-import IconButton from '../components/ui/IconButton'
-import {
-  marketPath,
-  resolveMarketCodes,
-} from '../utils/routes'
+import StatusToggle from '../components/ui/StatusToggle'
+import CampaignFlowBuilder from '../components/flow/CampaignFlowBuilder'
+import CampaignApiConfigModal from '../components/dashboard/CampaignApiConfigModal'
+import CampaignCappingModal from '../components/dashboard/CampaignCappingModal'
+import VendorCappingModal from '../components/dashboard/VendorCappingModal'
+import { marketPath, resolveMarketCodes } from '../utils/routes'
 import { getCampaignPreviewUrl } from '../services/api/campaigns'
 import { useVendorsQuery } from '../hooks/queries/useVendorQueries'
 import { useCampaignVendorStatsQuery } from '../hooks/queries/useCampaignQueries'
 import { useDateRangeFilter } from '../hooks/useDateRangeFilter'
 import { useCopyToClipboard } from '../hooks/useCopyToClipboard'
-import StatusToggle from '../components/ui/StatusToggle'
-import DatePresetBar from '../components/ui/DatePresetBar'
-import { buildTrackingUrl } from '../services/api/partners'
-import { buildOtpExposeApiGuide, buildOtpExposeMarkdownGuide, buildOtpExposeUrls, clampPayoutPercent } from '../services/api/otp'
-import { buildDcbExposeApiGuide, buildDcbExposeMarkdownGuide, buildDcbExposeUrls } from '../services/api/dcbExpose'
-import { buildAsiacellExposeMarkdownGuide, buildAsiacellExposeUrls } from '../services/api/asiacellExpose'
+import { buildOtpExposeMarkdownGuide, clampPayoutPercent } from '../services/api/otp'
+import { buildDcbExposeMarkdownGuide, buildDcbExposeUrls } from '../services/api/dcbExpose'
+import { buildAsiacellExposeMarkdownGuide } from '../services/api/asiacellExpose'
 import { buildOrangeBfExposeMarkdownGuide } from './campaignDetail/flows/OrangeBf'
-import { isApiExposeCampaign, isAsiacellApiExposeCampaign, isDcbApiExposeCampaign } from '../components/flow/verificationModes'
+import {
+  isApiExposeCampaign,
+  isAsiacellApiExposeCampaign,
+  isDcbApiExposeCampaign,
+} from '../components/flow/verificationModes'
 import { downloadTextFile } from '../utils/download'
-import CampaignApiConfigModal from '../components/dashboard/CampaignApiConfigModal'
-import CampaignCappingModal from '../components/dashboard/CampaignCappingModal'
-import VendorCappingModal from '../components/dashboard/VendorCappingModal'
-import FailedBreakdownBadge from './campaignDetail/FailedBreakdownBadge'
-import { formatDate, DEFAULT_TIMEZONE } from '../utils/date'
-
-const VENDOR_DATE_PRESETS = [
-  { id: 'all', label: 'All Time' },
-  { id: 'today', label: 'Today' },
-  { id: 'yesterday', label: 'Yesterday' },
-  { id: 'week', label: 'Last 7 Days' },
-  { id: 'month', label: 'Last 30 Days' },
-  { id: 'custom', label: 'Custom' },
-]
-import CampaignFlowBuilder from '../components/flow/CampaignFlowBuilder'
-import AllowedCallbackStatusesField, {
-  fallbackCallbackStatusesHint,
-  effectiveCallbackStatuses,
-} from '../components/partners/AllowedCallbackStatusesField'
-
-// StatusToggle extracted to components/ui/StatusToggle.jsx
-
-function relativeUrl(url) {
-  if (!url || typeof window === 'undefined') return url
-  return url.replace(window.location.origin, '')
-}
-
-/**
- * API expose funnel, counts only. We never hold the money, so there are no
- * advertiser / publisher / profit amount columns here.
- */
-const PIN_COLUMNS = [
-  { key: 'pinRequest', label: 'Pin Request', hint: 'PIN send API calls received' },
-  { key: 'pinSendSuccess', label: 'Pin_Send Success', hint: 'PIN sent by the operator' },
-  { key: 'uniquePinSend', label: 'Unique Pin_Send', hint: 'Distinct MSISDN with a PIN sent', tint: 'bg-accent-muted/40' },
-  { key: 'pinValRequest', label: 'Pin_Val Request', hint: 'PIN validate API calls received' },
-  { key: 'uniquePinValRequest', label: 'Unique Pin_Val Request', hint: 'Distinct MSISDN attempting validation', tint: 'bg-accent-muted/40' },
-  { key: 'pinValSuccess', label: 'Pin_Val Success', hint: 'PIN validated by the operator' },
-  { key: 'failedVerify', label: 'Failed Pin_Val', hint: 'PIN validations failed with reason breakdown', tint: 'bg-danger-muted/30' },
-  { key: 'uniquePinVal', label: 'Unique Pin_Val', hint: 'Distinct MSISDN validated', tint: 'bg-accent-muted/40' },
-  { key: 'sendConversion', label: 'Send Conversion', hint: 'Validations forwarded to the vendor after the payout cut', tint: 'bg-success-muted/50' },
-]
-
-function sumPinColumns(rows) {
-  const totals = Object.fromEntries(PIN_COLUMNS.map((col) => [col.key, 0]))
-  const failedVerifyBreakdown = {}
-  const failedBreakdown = {}
-  for (const row of rows) {
-    for (const col of PIN_COLUMNS) totals[col.key] += Number(row?.[col.key]) || 0
-    const vbd = row?.failedVerifyBreakdown || row?.failedBreakdown || {}
-    for (const [reason, count] of Object.entries(vbd)) {
-      failedVerifyBreakdown[reason] =
-        (failedVerifyBreakdown[reason] || 0) + (Number(count) || 0)
-    }
-    const fbd = row?.failedBreakdown || {}
-    for (const [reason, count] of Object.entries(fbd)) {
-      failedBreakdown[reason] =
-        (failedBreakdown[reason] || 0) + (Number(count) || 0)
-    }
-  }
-  const cr = (num) => (totals.pinRequest > 0 ? (num / totals.pinRequest) * 100 : 0)
-  return {
-    ...totals,
-    failedVerifyBreakdown,
-    failedBreakdown,
-    advCrPercent: cr(totals.pinValSuccess),
-    pubCrPercent: cr(totals.sendConversion),
-  }
-}
+import { DEFAULT_TIMEZONE } from '../utils/date'
+import { effectiveCallbackStatuses } from '../components/partners/AllowedCallbackStatusesField'
+import { serializeTrackings, sumPinColumns } from './campaignDetail/vendorStatsHelpers'
+import { VendorStatsPanel } from './campaignDetail/VendorStatsPanel'
+import { CampaignVendorsModal } from './campaignDetail/CampaignVendorsModal'
 
 function CampaignDetailPage() {
   const { id, countryCode: routeCountry, operatorCode: routeOperator } = useParams()
@@ -133,6 +62,9 @@ function CampaignDetailPage() {
   const [editingName, setEditingName] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
   const [savingName, setSavingName] = useState(false)
+  const [selectedVendorForCapping, setSelectedVendorForCapping] = useState(null)
+  const [activeStudioTab, setActiveStudioTab] = useState('canvas')
+  const [showVendorDrawer, setShowVendorDrawer] = useState(false)
   const timezone = useStore((s) => s.timezone) || DEFAULT_TIMEZONE
 
   const {
@@ -155,21 +87,12 @@ function CampaignDetailPage() {
     vendorStatsQuery.refetch()
   }, [vendorStatsQuery])
 
-  const [activeStudioTab, setActiveStudioTab] = useState('canvas')
-  const [showVendorDrawer, setShowVendorDrawer] = useState(false)
-
-  useEffect(() => {
-    setNameDraft(campaign?.name || '')
-    setEditingName(false)
-  }, [campaign?.id, campaign?.name])
-
   useEffect(() => {
     if (id) loadCampaign(id)
   }, [id, loadCampaign])
 
   useEffect(() => {
-    if (typeof window === 'undefined') return
-    if (window.location.hash !== '#flow') return
+    if (typeof window === 'undefined' || window.location.hash !== '#flow') return
     const el = document.getElementById('flow')
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [campaign?.id])
@@ -188,51 +111,12 @@ function CampaignDetailPage() {
     }
   }
 
-  const serializeTrackings = (list) =>
-    (list || [])
-      .map((t) => ({
-        vendorId: Number(t.vendorId ?? t.vendor?.id),
-        affiliateId: null,
-        active: t.active !== false,
-        payoutPercent: clampPayoutPercent(t.payoutPercent ?? 100),
-        allowedCallbackStatuses:
-          typeof t.allowedCallbackStatuses === 'string'
-            ? t.allowedCallbackStatuses.trim() || null
-            : t.allowedCallbackStatuses || null,
-        cappingEnabled: Boolean(t.cappingEnabled),
-        cappingMetric:
-          String(t.cappingMetric || '').toLowerCase() === 'clicks'
-            ? 'clicks'
-            : 'conversions',
-        cappingLimit:
-          t.cappingLimit != null && t.cappingLimit !== ''
-            ? parseInt(t.cappingLimit, 10)
-            : null,
-        cappingAction:
-          String(t.cappingAction || '').toLowerCase() === 'fallback'
-            ? 'fallback'
-            : 'stop',
-        cappingInterval: ['daily', 'weekly', 'monthly', 'total'].includes(
-          String(t.cappingInterval || '').toLowerCase(),
-        )
-          ? String(t.cappingInterval).toLowerCase()
-          : 'daily',
-        fallbackCampaignId:
-          t.fallbackCampaignId != null && t.fallbackCampaignId !== ''
-            ? parseInt(t.fallbackCampaignId, 10)
-            : null,
-      }))
-      .filter((t) => t.vendorId)
-
   const handleSubmitTracking = async () => {
     if (!campaign || !selectedVendorForAdd) return
     setAssigningVendor(true)
     try {
       const vendorId = Number(selectedVendorForAdd)
-      const currentTrackings = serializeTrackings(campaign.trackings).filter(
-        (t) => t.vendorId !== vendorId,
-      )
-
+      const currentTrackings = serializeTrackings(campaign.trackings).filter((t) => t.vendorId !== vendorId)
       if (!currentTrackings.find((t) => t.vendorId === vendorId)) {
         const vendor = vendors.find((v) => Number(v.id) === vendorId)
         currentTrackings.push({
@@ -240,10 +124,7 @@ function CampaignDetailPage() {
           affiliateId: null,
           active: true,
           payoutPercent: clampPayoutPercent(addPayoutPercent),
-          allowedCallbackStatuses:
-            addAllowedStatuses.trim() ||
-            vendor?.allowedCallbackStatuses?.trim() ||
-            null,
+          allowedCallbackStatuses: addAllowedStatuses.trim() || vendor?.allowedCallbackStatuses?.trim() || null,
         })
         await updateCampaign(campaign.id, { trackings: currentTrackings })
         useStore.getState().addToast('Vendor assigned', 'success')
@@ -264,9 +145,7 @@ function CampaignDetailPage() {
     if (!ok) return
     setAssigningVendor(true)
     try {
-      const newTrackings = serializeTrackings(campaign.trackings).filter(
-        (t) => t.vendorId !== Number(vendorId),
-      )
+      const newTrackings = serializeTrackings(campaign.trackings).filter((t) => t.vendorId !== Number(vendorId))
       await updateCampaign(campaign.id, { trackings: newTrackings })
       useStore.getState().addToast('Tracking removed', 'success')
     } finally {
@@ -284,13 +163,9 @@ function CampaignDetailPage() {
         active: t.vendorId === targetVendorId ? !t.active : t.active,
       }))
       await updateCampaign(campaign.id, { trackings: currentTrackings })
-      const nowActive = currentTrackings.find(
-        (t) => t.vendorId === targetVendorId,
-      )?.active
+      const nowActive = currentTrackings.find((t) => t.vendorId === targetVendorId)?.active
       useStore.getState().addToast(
-        nowActive
-          ? 'Assignment activated'
-          : 'Assignment deactivated — link will show not available',
+        nowActive ? 'Assignment activated' : 'Assignment deactivated — link will show not available',
         'success',
       )
     } finally {
@@ -307,9 +182,7 @@ function CampaignDetailPage() {
     setAssigningVendor(true)
     try {
       await updateCampaign(campaign.id, {
-        trackings: current.map((t) =>
-          t.vendorId === Number(vendorId) ? { ...t, payoutPercent } : t,
-        ),
+        trackings: current.map((t) => (t.vendorId === Number(vendorId) ? { ...t, payoutPercent } : t)),
       })
       useStore.getState().addToast(`Payout set to ${payoutPercent}%`, 'success')
     } finally {
@@ -322,18 +195,11 @@ function CampaignDetailPage() {
     const allowedCallbackStatuses = String(nextStatuses || '').trim() || null
     const current = serializeTrackings(campaign.trackings)
     const existing = current.find((t) => t.vendorId === Number(vendorId))
-    if (
-      !existing ||
-      (existing.allowedCallbackStatuses || null) === allowedCallbackStatuses
-    ) {
-      return
-    }
+    if (!existing || (existing.allowedCallbackStatuses || null) === allowedCallbackStatuses) return
     setAssigningVendor(true)
     try {
       await updateCampaign(campaign.id, {
-        trackings: current.map((t) =>
-          t.vendorId === Number(vendorId) ? { ...t, allowedCallbackStatuses } : t,
-        ),
+        trackings: current.map((t) => (t.vendorId === Number(vendorId) ? { ...t, allowedCallbackStatuses } : t)),
       })
       useStore.getState().addToast(
         allowedCallbackStatuses
@@ -346,74 +212,48 @@ function CampaignDetailPage() {
     }
   }
 
-  const [selectedVendorForCapping, setSelectedVendorForCapping] = useState(null)
-
   const handleSaveVendorCapping = async (vendorId, cappingData) => {
     if (!campaign) return
     const current = serializeTrackings(campaign.trackings)
     setAssigningVendor(true)
     try {
       await updateCampaign(campaign.id, {
-        trackings: current.map((t) =>
-          t.vendorId === Number(vendorId) ? { ...t, ...cappingData } : t,
-        ),
+        trackings: current.map((t) => (t.vendorId === Number(vendorId) ? { ...t, ...cappingData } : t)),
       })
-      useStore
-        .getState()
-        .addToast('Vendor capping saved successfully', 'success')
+      useStore.getState().addToast('Vendor capping saved successfully', 'success')
     } finally {
       setAssigningVendor(false)
     }
   }
 
-  // copyTracking provided by useCopyToClipboard()
+  const apiExpose = isApiExposeCampaign(campaign)
+  const dcbApiExpose = isDcbApiExposeCampaign(campaign)
+  const asiacellApiExpose = isAsiacellApiExposeCampaign(campaign)
 
   const downloadVendorApiGuide = (t, vendor) => {
     const vendorId = vendor?.id || t.vendor?.id
-    const isOrange = String(campaign?.flowConfig?.flowType || campaign?.country?.code || '').toUpperCase() === 'ORANGE_BF' || String(campaign?.country?.code || '').toUpperCase() === 'BF'
-    let payload = ''
-    let prefix = 'api-guide'
+    const isOrange =
+      String(campaign?.flowConfig?.flowType || campaign?.country?.code || '').toUpperCase() === 'ORANGE_BF' ||
+      String(campaign?.country?.code || '').toUpperCase() === 'BF'
+    let payload
+    let prefix
     if (dcbApiExpose) {
       prefix = 'dcb-api-guide'
-      payload = buildDcbExposeMarkdownGuide({
-        origin: window.location.origin,
-        campaign,
-        vendor,
-        vendorId,
-      })
+      payload = buildDcbExposeMarkdownGuide({ origin: window.location.origin, campaign, vendor, vendorId })
     } else if (asiacellApiExpose) {
       prefix = 'asiacell-api-guide'
-      payload = buildAsiacellExposeMarkdownGuide({
-        origin: window.location.origin,
-        campaign,
-        vendor,
-        vendorId,
-      })
+      payload = buildAsiacellExposeMarkdownGuide({ origin: window.location.origin, campaign, vendor, vendorId })
     } else if (isOrange) {
       prefix = 'orange-bf-api-guide'
-      payload = buildOrangeBfExposeMarkdownGuide({
-        origin: window.location.origin,
-        campaign,
-        vendor,
-        vendorId,
-      })
+      payload = buildOrangeBfExposeMarkdownGuide({ origin: window.location.origin, campaign, vendor, vendorId })
     } else {
       prefix = 'otp-api-guide'
-      payload = buildOtpExposeMarkdownGuide({
-        origin: window.location.origin,
-        campaign,
-        vendor,
-        vendorId,
-      })
+      payload = buildOtpExposeMarkdownGuide({ origin: window.location.origin, campaign, vendor, vendorId })
     }
     const safeName = String(vendor?.code || vendor?.name || vendorId || 'vendor')
       .replace(/[^a-zA-Z0-9_-]+/g, '-')
       .toLowerCase()
-    downloadTextFile(
-      `${prefix}-campaign-${campaign.id}-vendor-${safeName}.md`,
-      payload,
-      'text/markdown;charset=utf-8',
-    )
+    downloadTextFile(`${prefix}-campaign-${campaign.id}-vendor-${safeName}.md`, payload, 'text/markdown;charset=utf-8')
     useStore.getState().addToast('API guide downloaded', 'success')
   }
 
@@ -446,24 +286,19 @@ function CampaignDetailPage() {
     setActivating(true)
     try {
       await updateCampaign(campaign.id, { active: !campaign.active })
-      useStore.getState().addToast(
-        campaign.active ? 'Campaign deactivated' : 'Campaign activated',
-        'success',
-      )
+      useStore.getState().addToast(campaign.active ? 'Campaign deactivated' : 'Campaign activated', 'success')
     } finally {
       setActivating(false)
     }
   }
 
-  const activeVendors = useMemo(
-    () => vendors.filter((v) => v.active !== false),
-    [vendors],
-  )
+  const activeVendors = useMemo(() => vendors.filter((v) => v.active !== false), [vendors])
 
+  const campaignTrackings = campaign?.trackings
   const vendorTrackings = useMemo(() => {
     const seen = new Set()
     const list = []
-    for (const t of campaign?.trackings || []) {
+    for (const t of campaignTrackings || []) {
       const tid = Number(t.vendor?.id ?? t.vendorId)
       if (!tid || seen.has(tid)) continue
       seen.add(tid)
@@ -473,12 +308,10 @@ function CampaignDetailPage() {
       })
     }
     return list
-  }, [campaign?.trackings, vendors])
+  }, [campaignTrackings, vendors])
 
   const vendorRows = useMemo(() => {
-    const byId = new Map(
-      (vendorStats.vendors || []).map((row) => [Number(row.vendorId), row]),
-    )
+    const byId = new Map((vendorStats.vendors || []).map((row) => [Number(row.vendorId), row]))
     const rows = vendorTrackings.map((t) => {
       const vendorId = Number(t.vendor?.id ?? t.vendorId)
       const vendor = t.vendor || {}
@@ -488,10 +321,7 @@ function CampaignDetailPage() {
         vendorId,
         vendorName: stats?.vendorName || vendor.name || `Vendor #${vendorId}`,
         vendorCode: stats?.vendorCode || vendor.code || null,
-        fireStatuses: effectiveCallbackStatuses(
-          t.allowedCallbackStatuses,
-          vendor,
-        ),
+        fireStatuses: effectiveCallbackStatuses(t.allowedCallbackStatuses, vendor),
         assignmentActive: t.active !== false,
         payoutPercent: Number(stats?.payoutPercent ?? t.payoutPercent ?? 100),
         totalClicks: stats?.totalClicks ?? 0,
@@ -555,13 +385,8 @@ function CampaignDetailPage() {
   const backToMarket = marketPath(countryCode, operatorCode)
   const canActivate = campaign.requiredComplete
   const activateBlockedReason =
-    !campaign.active && !canActivate
-      ? 'Complete the pages required by this flow first'
-      : null
+    !campaign.active && !canActivate ? 'Complete the pages required by this flow first' : null
   const trackings = vendorTrackings
-  const apiExpose = isApiExposeCampaign(campaign)
-  const dcbApiExpose = isDcbApiExposeCampaign(campaign)
-  const asiacellApiExpose = isAsiacellApiExposeCampaign(campaign)
 
   const pageActions = (
     <div className="flex items-center gap-2">
@@ -603,19 +428,13 @@ function CampaignDetailPage() {
       >
         <SlidersHorizontal className="w-4 h-4" />
         Capping
-        {campaign?.cappingEnabled && (
-          <span className="w-1.5 h-1.5 rounded-full bg-accent" />
-        )}
+        {campaign?.cappingEnabled && <span className="w-1.5 h-1.5 rounded-full bg-accent" />}
       </Button>
       <Button variant="outline" size="sm" onClick={() => setShowApiConfig(true)}>
         <Settings className="w-4 h-4" />
         API
       </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => navigate(`/analytics?campaignId=${campaign.id}`)}
-      >
+      <Button variant="outline" size="sm" onClick={() => navigate(`/analytics?campaignId=${campaign.id}`)}>
         <FileText className="w-4 h-4" />
         Logs
       </Button>
@@ -634,7 +453,6 @@ function CampaignDetailPage() {
   return (
     <AppShell actions={pageActions}>
       <div className="flex flex-col min-h-screen bg-bg-canvas overflow-y-auto">
-        {/* Studio Top Header */}
         <div className="px-4 py-2.5 bg-bg-elevated border-b border-border flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -699,7 +517,10 @@ function CampaignDetailPage() {
                       type="button"
                       className="p-1 text-fg-muted hover:text-accent rounded hover:bg-bg-subtle transition-colors"
                       title="Edit campaign name"
-                      onClick={() => setEditingName(true)}
+                      onClick={() => {
+                        setNameDraft(campaign.name || '')
+                        setEditingName(true)
+                      }}
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
@@ -735,7 +556,6 @@ function CampaignDetailPage() {
           </div>
         </div>
 
-        {/* Studio Body Workspace */}
         <div className="flex-1 relative flex flex-col overflow-y-auto bg-dot-grid p-4 sm:p-6 pb-20">
           {activeStudioTab === 'canvas' ? (
             <div id="flow" className="flex-1 w-full relative">
@@ -745,8 +565,6 @@ function CampaignDetailPage() {
                 operatorCode={operatorCode}
                 embeddedStudio
               />
-
-              {/* Bottom Docked Button Handle */}
               <div className="flex justify-center mt-2 mb-1">
                 <button
                   type="button"
@@ -755,7 +573,9 @@ function CampaignDetailPage() {
                       const next = !prev
                       if (next) {
                         setTimeout(() => {
-                          document.getElementById('vendor-stats-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                          document
+                            .getElementById('vendor-stats-section')
+                            ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
                         }, 50)
                       }
                       return next
@@ -775,496 +595,55 @@ function CampaignDetailPage() {
             </div>
           ) : null}
 
-          {/* Inline Vendor Drawer Panel */}
           {(activeStudioTab === 'vendors' || showVendorDrawer) && (
-            <div
-              id="vendor-stats-section"
-              className={`surface-card overflow-hidden transition-all duration-300 flex flex-col rounded-2xl border border-border shadow-lg ${
-                activeStudioTab === 'vendors' ? 'flex-1 min-h-0' : 'mt-2 shrink-0'
-              }`}
-            >
-              <div className="px-4 py-3 border-b border-border bg-bg-elevated flex flex-col md:flex-row md:items-center justify-between gap-3 shrink-0">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-sm font-semibold text-fg">Vendor Traffic & Postbacks</h2>
-                    {showVendorDrawer && activeStudioTab === 'canvas' && (
-                      <button
-                        type="button"
-                        onClick={() => setShowVendorDrawer(false)}
-                        className="text-xs text-fg-muted hover:text-fg underline ml-2"
-                      >
-                        Close
-                      </button>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-fg-muted mt-0.5">
-                    {apiExpose
-                      ? 'PIN send and PIN validate legs, with unique MSISDN per leg.'
-                      : 'Clicks from landings. Conv % is matched operator callbacks ÷ clicks.'}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <DatePresetBar
-                    presets={VENDOR_DATE_PRESETS}
-                    preset={vendorPreset}
-                    onPresetChange={handleVendorPresetChange}
-                    showCustomInputs={false}
-                  />
-
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={loadVendorStats}
-                    disabled={vendorStatsLoading}
-                    title="Refresh vendor stats"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${vendorStatsLoading ? 'animate-spin' : ''}`} />
-                  </Button>
-
-                  <Button variant="outline" size="sm" onClick={() => setShowVendorModal(true)}>
-                    <Store className="w-4 h-4" />
-                    Manage
-                  </Button>
-                </div>
-              </div>
-
-              {vendorPreset === 'custom' && (
-                <div className="px-4 py-2.5 bg-bg-muted/40 border-b border-border flex flex-wrap items-center gap-3 shrink-0 animate-fade-in">
-                  <Calendar className="w-4 h-4 text-accent" />
-                  <span className="text-xs font-medium text-fg">Custom Range:</span>
-                  <input
-                    type="date"
-                    value={vendorCustomRange.from}
-                    onChange={(e) => updateVendorCustomField('from', e.target.value)}
-                    className="px-2.5 py-1 text-xs rounded-lg border border-border bg-bg-base text-fg focus:outline-none focus:border-accent"
-                  />
-                  <span className="text-xs text-fg-muted">to</span>
-                  <input
-                    type="date"
-                    value={vendorCustomRange.to}
-                    onChange={(e) => updateVendorCustomField('to', e.target.value)}
-                    className="px-2.5 py-1 text-xs rounded-lg border border-border bg-bg-base text-fg focus:outline-none focus:border-accent"
-                  />
-                  <Button size="xs" variant="primary" onClick={handleVendorCustomDateApply}>
-                    Apply
-                  </Button>
-                </div>
-              )}
-
-              <div className="flex-1 overflow-auto min-h-0">
-                {vendorStatsLoading && vendorRows.length === 0 ? (
-                  <p className="px-4 py-8 text-center text-sm text-fg-muted">Loading vendor stats…</p>
-                ) : vendorRows.length === 0 ? (
-                  <p className="px-4 py-8 text-center text-sm text-fg-muted">
-                    No vendors assigned.{' '}
-                    <button
-                      type="button"
-                      className="text-accent hover:underline"
-                      onClick={() => setShowVendorModal(true)}
-                    >
-                      Assign a vendor
-                    </button>
-                  </p>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th className="col-text">Vendor</th>
-                          {apiExpose ? (
-                            <>
-                              <th className="col-num">Cut</th>
-                              {PIN_COLUMNS.map((col) => (
-                                <th key={col.key} className={`col-num ${col.tint || ''}`} title={col.hint}>
-                                  {col.label}
-                                </th>
-                              ))}
-                              <th className="col-num" title="Pin_Val success ÷ Pin request">
-                                Adv CR
-                              </th>
-                              <th className="col-num" title="Send conversion ÷ Pin request">
-                                Pub CR
-                              </th>
-                            </>
-                          ) : (
-                            <>
-                              <th className="col-num">Total clicks</th>
-                              <th className="col-num">Conv %</th>
-                              <th className="col-num">Pub conv %</th>
-                              <th
-                                className="col-num bg-danger-muted/30"
-                                title="Failed OTP / API requests with reason breakdown"
-                              >
-                                Failed API
-                              </th>
-                            </>
-                          )}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {vendorRows.map((row) => (
-                          <tr key={row.vendorId} className={row.assignmentActive === false ? 'opacity-70' : ''}>
-                            <td className="col-text">
-                              <p className="font-medium text-fg">{row.vendorName}</p>
-                              {row.vendorCode ? (
-                                <p className="text-[11px] text-fg-muted font-mono">{row.vendorCode}</p>
-                              ) : null}
-                              {row.fireStatuses ? (
-                                <p className="text-[11px] text-fg-subtle mt-0.5 font-mono truncate" title={row.fireStatuses}>
-                                  Postback: {row.fireStatuses}
-                                </p>
-                              ) : null}
-                            </td>
-                            {apiExpose ? (
-                              <>
-                                <td className="col-num text-fg-muted">
-                                  {100 - Number(row.payoutPercent ?? 100)}%
-                                </td>
-                                {PIN_COLUMNS.map((col) => (
-                                  <td key={col.key} className={`col-num ${col.tint || ''}`}>
-                                    {col.key === 'failedVerify' ? (
-                                      <FailedBreakdownBadge
-                                        count={row.failedVerify ?? row.pinValFailed ?? 0}
-                                        breakdown={row.failedVerifyBreakdown || row.failedBreakdown}
-                                      />
-                                    ) : (
-                                      row[col.key] ?? 0
-                                    )}
-                                  </td>
-                                ))}
-                                <td className="col-num">{Number(row.advCrPercent || 0).toFixed(1)}%</td>
-                                <td className="col-num">{Number(row.pubCrPercent || 0).toFixed(1)}%</td>
-                              </>
-                            ) : (
-                              <>
-                                <td className="col-num">{row.totalClicks ?? 0}</td>
-                                <td className="col-num">{Number(row.convPercent || 0).toFixed(1)}%</td>
-                                <td className="col-num">{Number(row.pubConvPercent || 0).toFixed(1)}%</td>
-                                <td className="col-num bg-danger-muted/30">
-                                  <FailedBreakdownBadge
-                                    count={row.failedApi ?? 0}
-                                    breakdown={row.failedBreakdown}
-                                  />
-                                </td>
-                              </>
-                            )}
-                          </tr>
-                        ))}
-                      </tbody>
-                      {apiExpose && vendorRows.length > 1 && (
-                        <tfoot>
-                          <tr className="bg-bg-subtle font-medium">
-                            <td className="col-text">Total</td>
-                            <td className="col-num text-fg-muted">–</td>
-                            {PIN_COLUMNS.map((col) => (
-                              <td key={col.key} className={`col-num ${col.tint || ''}`}>
-                                {col.key === 'failedVerify' ? (
-                                  <FailedBreakdownBadge
-                                    count={pinTotals.failedVerify ?? 0}
-                                    breakdown={pinTotals.failedVerifyBreakdown}
-                                  />
-                                ) : (
-                                  pinTotals[col.key]
-                                )}
-                              </td>
-                            ))}
-                            <td className="col-num">{pinTotals.advCrPercent.toFixed(1)}%</td>
-                            <td className="col-num">{pinTotals.pubCrPercent.toFixed(1)}%</td>
-                          </tr>
-                        </tfoot>
-                      )}
-                      {!apiExpose && vendorRows.length > 1 && (
-                        <tfoot>
-                          <tr className="bg-bg-subtle font-medium">
-                            <td className="col-text">Total</td>
-                            <td className="col-num">
-                              {vendorRows.reduce((sum, r) => sum + (Number(r.totalClicks) || 0), 0)}
-                            </td>
-                            <td className="col-num">–</td>
-                            <td className="col-num">–</td>
-                            <td className="col-num bg-danger-muted/30">
-                              <FailedBreakdownBadge
-                                count={vendorRows.reduce((sum, r) => sum + (Number(r.failedApi) || 0), 0)}
-                                breakdown={pinTotals.failedBreakdown}
-                              />
-                            </td>
-                          </tr>
-                        </tfoot>
-                      )}
-                    </table>
-                  </div>
-                )}
-              </div>
-            </div>
+            <VendorStatsPanel
+              activeStudioTab={activeStudioTab}
+              showVendorDrawer={showVendorDrawer}
+              onCloseDrawer={() => setShowVendorDrawer(false)}
+              apiExpose={apiExpose}
+              vendorPreset={vendorPreset}
+              handleVendorPresetChange={handleVendorPresetChange}
+              vendorCustomRange={vendorCustomRange}
+              updateVendorCustomField={updateVendorCustomField}
+              handleVendorCustomDateApply={handleVendorCustomDateApply}
+              vendorStatsLoading={vendorStatsLoading}
+              loadVendorStats={loadVendorStats}
+              onOpenVendorModal={() => setShowVendorModal(true)}
+              vendorRows={vendorRows}
+              pinTotals={pinTotals}
+            />
           )}
         </div>
       </div>
 
-      <Modal
+      <CampaignVendorsModal
         isOpen={showVendorModal}
         onClose={() => setShowVendorModal(false)}
-        title="Vendors"
-        size="xl"
-      >
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-xs text-fg-muted">
-              Statuses are per campaign assignment. The same vendor can fire on{' '}
-              <code className="font-mono">grace</code> here and{' '}
-              <code className="font-mono">active</code> on another campaign.
-            </p>
-            <Link to="/vendors" className="text-xs text-accent hover:underline shrink-0">
-              Manage
-            </Link>
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-2">
-            <select
-              className="flex-1 text-sm border border-border rounded-md px-3 py-1.5 bg-bg-elevated text-fg focus:outline-none focus:ring-2 focus:ring-ring"
-              value={selectedVendorForAdd}
-              onChange={(e) => {
-                const id = e.target.value
-                setSelectedVendorForAdd(id)
-                const vendor = activeVendors.find((v) => String(v.id) === String(id))
-                setAddAllowedStatuses(vendor?.allowedCallbackStatuses || '')
-              }}
-              disabled={assigningVendor}
-            >
-              <option value="">Select vendor…</option>
-              {activeVendors.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </select>
-            <div className="flex items-center gap-1.5">
-              <input
-                id="add-payout"
-                type="number"
-                min={0}
-                max={100}
-                aria-label="Payout percent"
-                value={addPayoutPercent}
-                onChange={(e) => setAddPayoutPercent(e.target.value)}
-                onBlur={() => setAddPayoutPercent(clampPayoutPercent(addPayoutPercent))}
-                className="w-14 bg-bg-elevated border border-border rounded-md px-2 py-1.5 text-sm text-fg tabular-nums"
-              />
-              <span className="text-[11px] text-fg-muted">%</span>
-            </div>
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={handleSubmitTracking}
-              disabled={assigningVendor || !selectedVendorForAdd}
-              className="sm:shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-              {assigningVendor ? 'Assigning…' : 'Assign'}
-            </Button>
-          </div>
-          {selectedVendorForAdd ? (
-            <AllowedCallbackStatusesField
-              compact
-              value={addAllowedStatuses}
-              onChange={(next) => setAddAllowedStatuses(next || '')}
-              disabled={assigningVendor}
-              label="Allowed statuses for this campaign"
-              hint="Saved on this campaign’s vendor assignment only. Change them later without affecting other campaigns."
-            />
-          ) : null}
-          {activeVendors.length === 0 && (
-            <p className="text-xs text-fg-muted">
-              No active vendors.{' '}
-              <Link to="/vendors" className="text-accent hover:underline">
-                Create one
-              </Link>
-            </p>
-          )}
-
-          {trackings.length === 0 ? (
-            <p className="py-6 text-center text-sm text-fg-muted">No vendors assigned</p>
-          ) : (
-            <div className="divide-y divide-border border-t border-border">
-              {trackings.map((t) => {
-                const vendorId = t.vendor?.id
-                const vendor = vendors.find((v) => v.id === vendorId) || t.vendor
-                const assignmentActive = t.active !== false
-                const vendorActive = vendor?.active !== false
-                const linkActive = assignmentActive && vendorActive
-                const displayUrl = buildTrackingUrl({
-                  campaign,
-                  vendorCode: vendor?.code,
-                })
-                const otpUrls = buildOtpExposeUrls(window.location.origin, campaign.id, vendorId)
-                const dcbUrls = buildDcbExposeUrls(window.location.origin, campaign.id, vendorId)
-                const asiacellUrls = buildAsiacellExposeUrls(window.location.origin, campaign.id, vendorId)
-                const copyKey = String(vendorId)
-                const payout = clampPayoutPercent(t.payoutPercent ?? 100)
-                const endpoints = dcbApiExpose
-                  ? [
-                      { key: `${copyKey}-config`, method: 'GET', label: 'Config', url: dcbUrls.configUrl },
-                      { key: `${copyKey}-pin`, method: 'POST', label: 'PIN', url: dcbUrls.pincodeUrl },
-                      { key: `${copyKey}-confirm`, method: 'POST', label: 'Confirm', url: dcbUrls.confirmUrl },
-                      { key: `${copyKey}-status`, method: 'GET', label: 'Status', url: dcbUrls.statusUrl },
-                      { key: `${copyKey}-screen`, method: 'GET', label: 'Screen', url: dcbUrls.screenUrl },
-                    ]
-                  : asiacellApiExpose
-                    ? [
-                        { key: `${copyKey}-js`, method: 'GET', label: 'Get JS', url: asiacellUrls.jsUrl },
-                        { key: `${copyKey}-send`, method: 'POST', label: 'Send PIN', url: asiacellUrls.sendPinUrl },
-                        { key: `${copyKey}-verify`, method: 'POST', label: 'Verify PIN', url: asiacellUrls.verifyPinUrl },
-                        { key: `${copyKey}-info`, method: 'GET', label: 'Info', url: asiacellUrls.infoUrl },
-                      ]
-                    : apiExpose
-                      ? [
-                          { key: `${copyKey}-checksub`, method: 'GET', label: 'CheckSub', url: otpUrls.checksubUrl },
-                          { key: `${copyKey}-send`, method: 'POST', label: 'Send', url: otpUrls.sendUrl },
-                          { key: `${copyKey}-verify`, method: 'POST', label: 'Verify', url: otpUrls.verifyUrl },
-                        ]
-                      : [{ key: copyKey, method: 'GET', label: 'Track', url: displayUrl }]
-
-                return (
-                  <div key={copyKey} className={`py-3 ${linkActive ? '' : 'opacity-70'}`}>
-                    <div className="flex items-center gap-2">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-fg truncate">{vendor?.name}</p>
-                        {!linkActive && (
-                          <p className="text-[11px] text-warning">
-                            {!assignmentActive ? 'Assignment off' : 'Vendor deactivated'}
-                          </p>
-                        )}
-                      </div>
-                      <input
-                        id={`payout-${vendorId}`}
-                        key={`${vendorId}-${payout}`}
-                        type="number"
-                        min={0}
-                        max={100}
-                        aria-label={`${vendor?.name} payout percent`}
-                        defaultValue={payout}
-                        disabled={assigningVendor}
-                        className="w-12 bg-transparent border-b border-border px-1 py-0.5 text-sm text-fg tabular-nums text-right disabled:opacity-50"
-                        onBlur={(e) => handleSavePayoutPercent(vendorId, e.target.value)}
-                      />
-                      <span className="text-[11px] text-fg-subtle">%</span>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={assignmentActive}
-                        aria-label={assignmentActive ? 'Deactivate assignment' : 'Activate assignment'}
-                        disabled={assigningVendor}
-                        onClick={() => handleToggleTrackingActive(vendorId)}
-                        className={`
-                          relative inline-flex h-5 w-9 shrink-0 items-center rounded-full
-                          transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring
-                          disabled:cursor-not-allowed disabled:opacity-50
-                          ${assignmentActive ? 'bg-success' : 'bg-bg-canvas border border-border'}
-                        `}
-                      >
-                        <span
-                          className={`
-                            inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-sm
-                            transition-transform duration-200
-                            ${assignmentActive ? 'translate-x-[1.1rem]' : 'translate-x-0.5'}
-                          `}
-                        />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedVendorForCapping({ vendor, tracking: t })}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium border transition-colors ${
-                          t.cappingEnabled
-                            ? 'border-accent bg-accent-muted/40 text-accent font-semibold'
-                            : 'border-border bg-bg-muted/30 text-fg-muted hover:text-fg hover:border-fg-subtle'
-                        }`}
-                        title="Configure vendor capping"
-                      >
-                        <SlidersHorizontal className="w-3 h-3" />
-                        <span>
-                          {t.cappingEnabled && t.cappingLimit
-                            ? `${t.cappingLimit} ${t.cappingMetric === 'clicks' ? 'clks' : 'conv'}`
-                            : 'Cap'}
-                        </span>
-                      </button>
-                      {apiExpose && (
-                        <IconButton
-                          onClick={() => downloadVendorApiGuide(t, vendor)}
-                          title="Download API guide"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                        </IconButton>
-                      )}
-                      {dcbApiExpose && (
-                        <IconButton
-                          onClick={() => downloadVendorHtmlScreen(t, vendor)}
-                          title="Download HTML screen"
-                        >
-                          <FileCode className="w-3.5 h-3.5" />
-                        </IconButton>
-                      )}
-                      {dcbApiExpose && (
-                        <IconButton
-                          onClick={() => window.open(dcbUrls.screenUrl, '_blank')}
-                          title="Open HTML screen"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </IconButton>
-                      )}
-                      {!apiExpose && (
-                        <IconButton
-                          onClick={() => window.open(displayUrl, '_blank')}
-                          title="Open tracking URL"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </IconButton>
-                      )}
-                      <IconButton
-                        className="text-danger hover:text-danger hover:bg-danger-muted"
-                        onClick={() => handleRemoveTracking(vendorId)}
-                        disabled={assigningVendor}
-                        title="Remove assignment"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </IconButton>
-                    </div>
-                    <div className="mt-2.5 rounded-lg border border-border bg-bg-muted/15 px-2.5 py-2">
-                      <AllowedCallbackStatusesField
-                        compact
-                        value={t.allowedCallbackStatuses || ''}
-                        onChange={(next) => handleSaveTrackingStatuses(vendorId, next)}
-                        disabled={assigningVendor}
-                        label="Allowed statuses for this campaign"
-                        hint={`This campaign + ${vendor?.name || 'vendor'} only. Other campaigns keep their own list. ${fallbackCallbackStatusesHint(vendor)} Currently fires on: ${effectiveCallbackStatuses(t.allowedCallbackStatuses, vendor)}`}
-                      />
-                    </div>
-                    <div className="mt-1.5 space-y-0.5">
-                      {endpoints.map((row) => (
-                        <div key={row.key} className="flex items-center gap-2 text-[11px]">
-                          <span className="w-10 shrink-0 font-mono text-fg-subtle">{row.method}</span>
-                          <span className="w-14 shrink-0 text-fg-muted">{row.label}</span>
-                          <code className="min-w-0 flex-1 truncate font-mono text-fg-subtle">
-                            {relativeUrl(row.url)}
-                          </code>
-                          <IconButton
-                            title={`Copy ${row.label}`}
-                            onClick={() => copyTracking(row.url, row.key)}
-                          >
-                            {copiedId === row.key ? (
-                              <Check className="w-3.5 h-3.5 text-success" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </IconButton>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
-      </Modal>
+        campaign={campaign}
+        vendors={vendors}
+        activeVendors={activeVendors}
+        trackings={trackings}
+        selectedVendorForAdd={selectedVendorForAdd}
+        setSelectedVendorForAdd={setSelectedVendorForAdd}
+        addPayoutPercent={addPayoutPercent}
+        setAddPayoutPercent={setAddPayoutPercent}
+        addAllowedStatuses={addAllowedStatuses}
+        setAddAllowedStatuses={setAddAllowedStatuses}
+        assigningVendor={assigningVendor}
+        handleSubmitTracking={handleSubmitTracking}
+        handleRemoveTracking={handleRemoveTracking}
+        handleToggleTrackingActive={handleToggleTrackingActive}
+        handleSavePayoutPercent={handleSavePayoutPercent}
+        handleSaveTrackingStatuses={handleSaveTrackingStatuses}
+        setSelectedVendorForCapping={setSelectedVendorForCapping}
+        apiExpose={apiExpose}
+        dcbApiExpose={dcbApiExpose}
+        asiacellApiExpose={asiacellApiExpose}
+        downloadVendorApiGuide={downloadVendorApiGuide}
+        downloadVendorHtmlScreen={downloadVendorHtmlScreen}
+        copiedId={copiedId}
+        copyTracking={copyTracking}
+      />
 
       <CampaignApiConfigModal
         isOpen={showApiConfig}

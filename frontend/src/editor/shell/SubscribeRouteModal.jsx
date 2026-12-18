@@ -1,107 +1,12 @@
 import { useState, useEffect } from 'react'
-import { Pencil } from 'lucide-react'
 import Modal from '../../components/common/Modal'
-import { PAGE_TYPES, PAGE_TYPE_LABELS } from '../../services/api/campaigns'
-import { useEditor } from '../context/EditorContext'
-import { campaignEditPath } from '../../utils/routes'
 import {
   DEFAULT_SUBSCRIBE_ROUTES,
   DEFAULT_SUBSCRIBE_RULES,
   parseSubscribeRoutes,
 } from '../utils/subscribeRoutes'
-
-const inputClass =
-  'w-full px-3 py-2 text-xs font-semibold rounded-xl border border-gray-200 bg-gray-50/20 text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all duration-200'
-
-function Field({ label, children }) {
-  return (
-    <label className="block space-y-1.5">
-      <span className="text-xs font-medium text-fg-muted">{label}</span>
-      {children}
-    </label>
-  )
-}
-
-function usePageEditHref(pageType) {
-  const { campaignId, countryCode, operatorCode, funnelPageType } = useEditor()
-  if (!campaignId || !pageType) return null
-  if (String(pageType).toUpperCase() === String(funnelPageType || '').toUpperCase()) {
-    return null
-  }
-  return campaignEditPath(countryCode, operatorCode, campaignId, pageType)
-}
-
-function PageSelect({ value, onChange, label = 'Page' }) {
-  const options = PAGE_TYPES.map((id) => ({
-    id,
-    label: PAGE_TYPE_LABELS[id] || id,
-  }))
-  const matched = options.find((o) => o.id.toLowerCase() === String(value || '').toLowerCase())
-  const selected = matched?.id || options[0]?.id || 'OTP'
-  const editHref = usePageEditHref(selected)
-
-  return (
-    <div className="space-y-1.5">
-      <Field label={label}>
-        <select className={inputClass} value={selected} onChange={(e) => onChange(e.target.value)}>
-          {options.map((page) => (
-            <option key={page.id} value={page.id}>
-              {page.label}
-            </option>
-          ))}
-        </select>
-      </Field>
-      {editHref && (
-        <a
-          href={editHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 hover:text-indigo-700 hover:underline"
-        >
-          <Pencil className="w-3 h-3" />
-          Edit {PAGE_TYPE_LABELS[selected] || selected} page
-        </a>
-      )}
-    </div>
-  )
-}
-
-function DestinationFields({
-  go = 'page',
-  page = 'OTP',
-  url = '',
-  onGoChange,
-  onPageChange,
-  onUrlChange,
-  goLabel = 'Then go to',
-}) {
-  return (
-    <div className="space-y-2">
-      <Field label={goLabel}>
-        <select
-          className={inputClass}
-          value={go === 'external' ? 'external' : 'page'}
-          onChange={(e) => onGoChange(e.target.value)}
-        >
-          <option value="page">A page in this campaign</option>
-          <option value="external">A website</option>
-        </select>
-      </Field>
-      {go === 'external' ? (
-        <Field label="Website URL">
-          <input
-            className={inputClass}
-            placeholder="https://example.com/offer"
-            value={url || ''}
-            onChange={(e) => onUrlChange(e.target.value)}
-          />
-        </Field>
-      ) : (
-        <PageSelect label="Which page" value={page || 'OTP'} onChange={onPageChange} />
-      )}
-    </div>
-  )
-}
+import { Field, DestinationFields } from './shared/EditorFieldPrimitives'
+import { editorInputClass as inputClass } from './shared/editorFieldHelpers'
 
 /**
  * Modal to configure Subscribe API + response rules (Priority-Chain style).
@@ -169,7 +74,7 @@ export function SubscribeRouteModal({ isOpen, onClose, selected, update }) {
           First match wins.
         </p>
 
-        <div className="rounded-xl border border-indigo-200 bg-indigo-50/30 p-4 space-y-3">
+        <div className="rounded-xl border border-blue-200 bg-blue-50/30 p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
               <p className="text-xs font-semibold text-fg">Where to go for each response</p>
@@ -180,7 +85,7 @@ export function SubscribeRouteModal({ isOpen, onClose, selected, update }) {
             <button
               type="button"
               onClick={addRule}
-              className="shrink-0 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-indigo-300 text-indigo-700 bg-white hover:bg-indigo-50"
+              className="shrink-0 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-blue-300 text-blue-700 bg-white hover:bg-blue-50"
             >
               + Add status
             </button>
@@ -193,7 +98,7 @@ export function SubscribeRouteModal({ isOpen, onClose, selected, update }) {
                 className="rounded-lg border border-border bg-bg p-2.5 space-y-2"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-bold text-indigo-600">Rule {rIdx + 1}</span>
+                  <span className="text-[10px] font-bold text-blue-600">Rule {rIdx + 1}</span>
                   <button
                     type="button"
                     title="Remove this rule"
@@ -314,10 +219,10 @@ export function SubscribeRouteTrigger({ selected, update, openSignal = 0 }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="w-full py-2.5 px-3 rounded-xl border border-indigo-400 bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 transition-colors text-left shadow-sm"
+        className="w-full py-2.5 px-3 rounded-xl border border-accent bg-accent text-white text-xs font-semibold hover:bg-accent-hover transition-colors text-left shadow-sm"
       >
         <span className="block">Edit Subscribe destinations…</span>
-        <span className="block text-[10px] font-medium text-indigo-100 mt-0.5">
+        <span className="block text-[10px] font-medium text-blue-100 mt-0.5">
           {ruleCount} status rule{ruleCount === 1 ? '' : 's'}
           {' · '}no phone / miss / fail fallbacks
         </span>

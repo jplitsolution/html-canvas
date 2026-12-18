@@ -32,7 +32,10 @@ import {
 function PostbackUrlField({ value, onSave, placeholder, saving }) {
   const [draft, setDraft] = useState(value || '')
   useEffect(() => {
-    setDraft(value || '')
+    const timer = setTimeout(() => {
+      setDraft(value || '')
+    }, 0)
+    return () => clearTimeout(timer)
   }, [value])
 
   const dirty = (draft || '').trim() !== (value || '').trim()
@@ -65,10 +68,13 @@ function EditVendorModal({ isOpen, vendor, onClose, onSave }) {
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    if (!vendor || !isOpen) return
-    setName(vendor.name || '')
-    setCode(vendor.code || '')
-    setAllowedStatuses(vendor.allowedCallbackStatuses || '')
+    if (!vendor || !isOpen) return undefined
+    const timer = setTimeout(() => {
+      setName(vendor.name || '')
+      setCode(vendor.code || '')
+      setAllowedStatuses(vendor.allowedCallbackStatuses || '')
+    }, 0)
+    return () => clearTimeout(timer)
   }, [vendor, isOpen])
 
   const handleSave = async () => {

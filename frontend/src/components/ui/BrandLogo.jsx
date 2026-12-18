@@ -16,10 +16,14 @@ const WORDMARK_SIZES = {
  * Primary platform brand mark. The logo is placed on a white chip with a subtle
  * ring so it reads cleanly on both light and dark surfaces (Stripe-style).
  */
-function BrandLogo({ size = 'md', showWordmark = true, className = '' }) {
+function BrandLogo({ size = 'md', showWordmark = true, dark = false, className = '' }) {
   return (
     <span className={`inline-flex items-center gap-2.5 ${className}`}>
-      <span className="inline-flex items-center justify-center rounded-lg bg-white p-1 shadow-sm ring-1 ring-black/5">
+      <span
+        className={`inline-flex items-center justify-center rounded-lg bg-white p-1 shadow-sm ${
+          dark ? 'ring-1 ring-white/15' : 'ring-1 ring-black/5'
+        }`}
+      >
         <img
           src="/logos/platform-logo.png"
           alt="WAP Manager"
@@ -28,7 +32,11 @@ function BrandLogo({ size = 'md', showWordmark = true, className = '' }) {
         />
       </span>
       {showWordmark && (
-        <span className={`font-semibold text-fg tracking-tight ${WORDMARK_SIZES[size]}`}>
+        <span
+          className={`font-semibold tracking-tight ${WORDMARK_SIZES[size]} ${
+            dark ? 'text-white' : 'text-fg'
+          }`}
+        >
           WAP Manager
         </span>
       )}
@@ -42,14 +50,23 @@ function BrandLogo({ size = 'md', showWordmark = true, className = '' }) {
  */
 export const PartnerBadge = memo(function PartnerBadge({
   label = 'In partnership with',
+  dark = false,
   className = '',
 }) {
   return (
     <span className={`inline-flex items-center gap-2 ${className}`}>
-      <span className="text-[10px] font-medium uppercase tracking-wider text-fg-subtle whitespace-nowrap">
+      <span
+        className={`text-[10px] font-medium uppercase tracking-wider whitespace-nowrap ${
+          dark ? 'text-slate-400' : 'text-fg-subtle'
+        }`}
+      >
         {label}
       </span>
-      <span className="inline-flex items-center justify-center rounded-md bg-white px-1.5 py-1 shadow-sm ring-1 ring-black/5">
+      <span
+        className={`inline-flex items-center justify-center rounded-md bg-white px-1.5 py-1 shadow-sm ${
+          dark ? 'ring-1 ring-white/15' : 'ring-1 ring-black/5'
+        }`}
+      >
         <img
           src="/logos/zain-logo.png"
           alt="Zain"

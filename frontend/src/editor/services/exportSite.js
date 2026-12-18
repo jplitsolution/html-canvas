@@ -27,7 +27,7 @@ export function minifyCss(css) {
   return css
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/\s+/g, ' ')
-    .replace(/\s*([{\}:;])\s*/g, '$1')
+    .replace(/\s*([{};:])\s*/g, '$1')
     .trim()
 }
 
@@ -294,12 +294,16 @@ export function getActivePageSnapshot(editor) {
       if (editor.Commands?.isActive?.('core:rte')) {
         editor.Commands.stop('core:rte')
       }
-    } catch (_) {}
+    } catch {
+      /* noop */
+    }
     try {
       if (editor.rte?.end) {
         editor.rte.end()
       }
-    } catch (_) {}
+    } catch {
+      /* noop */
+    }
   }
   const selected = editor.Pages.getSelected()
   const main = selected?.getMainComponent() || editor.getWrapper()

@@ -13,17 +13,19 @@ import {
   ChevronDown,
   Maximize,
   Sparkles,
-  Home,
   CheckCircle2,
-  Clock
-} from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useEditor } from '../context/EditorContext';
-import { setCanvasZoom, getCanvasZoom, syncCanvasFrameHeight } from '../plugins/canvasEnhancements';
-import { funnelPageLabel, getEditorPageNavItems } from '../../services/api/campaigns';
-import { campaignEditPath } from '../../utils/routes';
-import useStore from '../../store/useStore';
+  Clock,
+  Layers,
+} from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useEditor } from '../context/EditorContext'
+import { setCanvasZoom, getCanvasZoom, syncCanvasFrameHeight } from '../plugins/canvasEnhancements'
+import { funnelPageLabel, getEditorPageNavItems } from '../../services/api/campaigns'
+import { campaignEditPath } from '../../utils/routes'
+import useStore from '../../store/useStore'
+
+const ZOOM_PRESETS = [50, 75, 100, 125, 150]
 
 export function EditorToolbar({
   projectTitle,
@@ -54,46 +56,48 @@ export function EditorToolbar({
     campaignId,
     countryCode,
     operatorCode,
-  } = useEditor();
-  const navigate = useNavigate();
-  const campaign = useStore((s) => s.campaign);
-  const campaignPages = campaign?.pages;
-  const [menu, setMenu] = useState(null);
-  const exportRef = useRef(null);
-  const pagesRef = useRef(null);
+  } = useEditor()
+  const navigate = useNavigate()
+  const campaign = useStore((s) => s.campaign)
+  const campaignPages = campaign?.pages
+  const [menu, setMenu] = useState(null)
+  const exportRef = useRef(null)
+  const pagesRef = useRef(null)
+  const zoomRef = useRef(null)
 
   useEffect(() => {
-    if (!menu) return;
+    if (!menu) return undefined
     const close = (e) => {
-      const inExport = exportRef.current && exportRef.current.contains(e.target);
-      const inPages = pagesRef.current && pagesRef.current.contains(e.target);
-      if (!inExport && !inPages) setMenu(null);
-    };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [menu]);
+      const inExport = exportRef.current && exportRef.current.contains(e.target)
+      const inPages = pagesRef.current && pagesRef.current.contains(e.target)
+      const inZoom = zoomRef.current && zoomRef.current.contains(e.target)
+      if (!inExport && !inPages && !inZoom) setMenu(null)
+    }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [menu])
 
-  const currentPage = String(funnelPageType || '').toUpperCase();
-  const currentStep = String(step || '').toLowerCase();
-  const pageNavItems = getEditorPageNavItems(campaign, verificationMode);
+  const currentPage = String(funnelPageType || '').toUpperCase()
+  const currentStep = String(step || '').toLowerCase()
+  const pageNavItems = getEditorPageNavItems(campaign, verificationMode)
   const currentPageLabel = currentPage
     ? funnelPageLabel(currentPage, verificationMode, currentStep)
-    : 'Pages';
+    : 'Pages'
   const pagesWithContent = new Set(
     (campaignPages || [])
       .filter((page) => page.hasContent)
       .map((page) => String(page.pageType || '').toUpperCase()),
-  );
+  )
 
   const openPage = async (item) => {
-    setMenu(null);
-    const next = String(item?.pageType || '').toUpperCase();
-    if (!next || !campaignId) return;
-    const nextStep = item?.step ? String(item.step).toLowerCase() : '';
-    const samePage = next === currentPage;
-    const sameStep = (nextStep || '') === (currentStep || '');
-    if (samePage && sameStep) return;
-    if (isDirty && onSave) await onSave();
+    setMenu(null)
+    const next = String(item?.pageType || '').toUpperCase()
+    if (!next || !campaignId) return
+    const nextStep = item?.step ? String(item.step).toLowerCase() : ''
+    const samePage = next === currentPage
+    const sameStep = (nextStep || '') === (currentStep || '')
+    if (samePage && sameStep) return
+    if (isDirty && onSave) await onSave()
     navigate(
       campaignEditPath(
         countryCode,
@@ -102,53 +106,60 @@ export function EditorToolbar({
         next,
         nextStep ? { step: nextStep } : null,
       ),
-    );
-  };
+    )
+  }
+
+  const applyZoomLevel = (nextZoom) => {
+    if (!editor) return
+    const clamped = Math.min(150, Math.max(50, nextZoom))
+    setCanvasZoom(editor, clamped)
+    setZoom(clamped)
+    syncCanvasFrameHeight(editor)
+  }
 
   const handleZoom = (delta) => {
-    if (!editor) return;
-    const next = Math.min(150, Math.max(50, getCanvasZoom(editor) + delta));
-    setCanvasZoom(editor, next);
-    setZoom(next);
-    syncCanvasFrameHeight(editor);
-  };
+    if (!editor) return
+    applyZoomLevel(getCanvasZoom(editor) + delta)
+  }
 
   const devices = [
     { id: 'Desktop', icon: Monitor, label: 'Desktop' },
     { id: 'Mobile', icon: Smartphone, label: 'Phone' },
     { id: 'Tablet', icon: Tablet, label: 'Tablet' },
     { id: 'Custom', icon: Maximize, label: 'Custom' },
-  ];
+  ]
 
   return (
-    <header className="tc-toolbar shrink-0 h-14 flex items-center justify-between gap-3 px-4 bg-white text-slate-800 border-b border-slate-200 shadow-sm relative z-30 select-none">
-      {/* Left Section: Back, Studio Brand & Project Name */}
-      <div className="flex items-center gap-3 min-w-0">
+    <header className="tc-toolbar shrink-0 h-13 flex items-center justify-between gap-3 px-3.5 bg-[#0f172a] text-slate-100 border-b border-slate-800 relative z-30 select-none">
+      {/* Left: Navigation, Brand Mark & Document Status */}
+      <div className="flex items-center gap-2.5 min-w-0">
         <Link
-          to={breadcrumbHref || "/markets"}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-all text-xs font-semibold shrink-0"
-          title="Back"
+          to={breadcrumbHref || '/markets'}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/[0.08] transition-colors text-xs font-semibold shrink-0"
+          title="Back to campaign"
         >
           <ArrowLeft className="w-4 h-4" />
-          <Home className="w-3.5 h-3.5 hidden sm:inline" />
+          <span className="hidden md:inline">Back</span>
         </Link>
 
-        <div className="h-5 w-px bg-slate-200 shrink-0" />
+        <div className="h-5 w-px bg-slate-800 shrink-0" />
 
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-purple-600 via-indigo-500 to-cyan-400 flex items-center justify-center shadow-md shadow-purple-500/20 shrink-0">
-            <Sparkles className="w-4 h-4 text-white" />
+          <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center shadow-sm shadow-blue-950/50 shrink-0">
+            <Layers className="w-4 h-4 text-white" />
           </div>
           <div className="flex flex-col min-w-0">
             <div className="flex items-center gap-2 min-w-0">
-              <h1 className="text-sm font-bold text-slate-800 truncate tracking-tight">{projectTitle || 'Untitled Studio Project'}</h1>
+              <h1 className="text-xs sm:text-sm font-bold text-white truncate tracking-tight">
+                {projectTitle || 'Untitled Page'}
+              </h1>
               <span
-                className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 ${
+                className={`shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1 border ${
                   saving
-                    ? 'bg-amber-100 text-amber-700 border border-amber-300 animate-pulse'
+                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/30 animate-pulse'
                     : isDirty
-                    ? 'bg-amber-100 text-amber-700 border border-amber-300'
-                    : 'bg-emerald-100 text-emerald-700 border border-emerald-300'
+                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                      : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                 }`}
               >
                 {saving ? (
@@ -164,36 +175,37 @@ export function EditorToolbar({
                 )}
               </span>
             </div>
-            <span className="text-[10px] text-slate-500 font-medium">Canva Studio Funnel Editor</span>
+            <span className="text-[10px] text-slate-400 font-medium truncate">
+              {breadcrumbLabel ? `${breadcrumbLabel} · Page Studio` : 'Page Studio'}
+            </span>
           </div>
         </div>
       </div>
 
-      {/* Center Section: Device Switcher & Zoom Controls */}
-      <div className="hidden lg:flex items-center gap-3">
-        {/* Device Switcher Pills */}
+      {/* Center: Device Viewport & Zoom */}
+      <div className="hidden lg:flex items-center gap-2.5">
         {funnelPageType ? (
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50/80 border-2 border-indigo-600 text-indigo-700 text-xs font-bold shadow-sm">
-            <Smartphone className="w-3.5 h-3.5" />
-            <span>Mobile (375px)</span>
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700/80 text-slate-200 text-xs font-semibold">
+            <Smartphone className="w-3.5 h-3.5 text-blue-400" />
+            <span>Mobile 375px</span>
           </div>
         ) : (
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1 bg-slate-800/90 p-0.5 rounded-lg border border-slate-700/80">
             {devices.map(({ id, icon: Icon, label }) => (
               <button
                 key={id}
                 type="button"
                 onClick={() => {
-                  if (switchDevice) switchDevice(id);
+                  if (switchDevice) switchDevice(id)
                   else {
-                    editor?.setDevice(id);
-                    setDevice(id);
+                    editor?.setDevice(id)
+                    setDevice(id)
                   }
                 }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all duration-200 ${
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
                   device === id
-                    ? 'bg-indigo-50/80 border-2 border-indigo-600 text-indigo-700 shadow-sm font-bold'
-                    : 'bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300 hover:bg-slate-50'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -202,21 +214,21 @@ export function EditorToolbar({
             ))}
 
             {device === 'Custom' && (
-              <div className="flex items-center gap-1 ml-1 bg-white px-2 py-1 rounded-xl border border-slate-200 shadow-sm">
+              <div className="flex items-center gap-1 ml-1 bg-slate-900 px-2 py-0.5 rounded-md border border-slate-700">
                 <input
                   type="number"
                   value={customWidth}
                   onChange={(e) => setCustomWidth(e.target.value)}
-                  className="w-12 text-xs rounded text-slate-800 text-center focus:outline-none font-medium"
+                  className="w-11 text-[11px] text-white bg-transparent text-center focus:outline-none font-mono"
                   placeholder="W"
                   title="Width (px)"
                 />
-                <span className="text-slate-400 text-xs">×</span>
+                <span className="text-slate-500 text-[11px]">×</span>
                 <input
                   type="number"
                   value={customHeight}
                   onChange={(e) => setCustomHeight(e.target.value)}
-                  className="w-12 text-xs rounded text-slate-800 text-center focus:outline-none font-medium"
+                  className="w-11 text-[11px] text-white bg-transparent text-center focus:outline-none font-mono"
                   placeholder="H"
                   title="Height (px)"
                 />
@@ -225,46 +237,75 @@ export function EditorToolbar({
           </div>
         )}
 
-        {/* Zoom Control */}
-        <div className="flex items-center gap-1 px-2 py-1 rounded-xl bg-white border border-slate-200 shadow-sm">
-          <button
-            type="button"
-            onClick={() => handleZoom(-10)}
-            className="p-1 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-            title="Zoom out"
-          >
-            <ZoomOut className="w-3.5 h-3.5" />
-          </button>
-          <span className="text-xs font-semibold text-slate-700 w-9 text-center font-mono">{zoom}%</span>
-          <button
-            type="button"
-            onClick={() => handleZoom(10)}
-            className="p-1 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-            title="Zoom in"
-          >
-            <ZoomIn className="w-3.5 h-3.5" />
-          </button>
+        {/* Zoom Bar with Quick Presets */}
+        <div className="relative" ref={zoomRef}>
+          <div className="flex items-center gap-0.5 px-1 py-0.5 rounded-lg bg-slate-800/90 border border-slate-700/80">
+            <button
+              type="button"
+              onClick={() => handleZoom(-10)}
+              className="p-1 rounded-md text-slate-300 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+              title="Zoom out"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setMenu((m) => (m === 'zoom' ? null : 'zoom'))}
+              className="px-1.5 py-0.5 text-[11px] font-semibold text-slate-200 hover:text-white font-mono rounded hover:bg-white/[0.08] transition-colors flex items-center gap-0.5 cursor-pointer"
+              title="Zoom presets"
+            >
+              {zoom}%
+              <ChevronDown className="w-2.5 h-2.5 opacity-60" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleZoom(10)}
+              className="p-1 rounded-md text-slate-300 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+              title="Zoom in"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          {menu === 'zoom' && (
+            <div className="absolute left-1/2 -translate-x-1/2 top-full mt-1.5 z-50 w-24 py-1 rounded-xl border border-slate-200 bg-white shadow-xl text-slate-800">
+              {ZOOM_PRESETS.map((z) => (
+                <button
+                  key={z}
+                  type="button"
+                  onClick={() => {
+                    applyZoomLevel(z)
+                    setMenu(null)
+                  }}
+                  className={`w-full text-left px-3 py-1.5 text-xs font-mono flex items-center justify-between hover:bg-slate-50 cursor-pointer ${
+                    zoom === z ? 'text-accent font-bold bg-accent-muted/40' : 'text-slate-700'
+                  }`}
+                >
+                  <span>{z}%</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Right Section: Undo/Redo, Export, Save, Save & Preview CTA */}
-      <div className="flex items-center gap-2 shrink-0">
-        <div className="flex items-center gap-0.5 bg-white p-1 rounded-xl border border-slate-200 shadow-sm">
+      {/* Right: History, Page Switcher, Preview, Export & Primary Save */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-0.5 bg-slate-800/90 p-0.5 rounded-lg border border-slate-700/80">
           <button
             type="button"
             onClick={() => editor?.UndoManager.undo()}
-            className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-            title="Undo"
+            className="p-1.5 rounded-md text-slate-300 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+            title="Undo (Ctrl+Z)"
           >
-            <Undo2 className="w-4 h-4" />
+            <Undo2 className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
             onClick={() => editor?.UndoManager.redo()}
-            className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-            title="Redo"
+            className="p-1.5 rounded-md text-slate-300 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+            title="Redo (Ctrl+Y)"
           >
-            <Redo2 className="w-4 h-4" />
+            <Redo2 className="w-3.5 h-3.5" />
           </button>
         </div>
 
@@ -274,41 +315,44 @@ export function EditorToolbar({
               type="button"
               onClick={() => setMenu((open) => (open === 'pages' ? null : 'pages'))}
               disabled={saving}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 hover:border-slate-400 transition-all shadow-sm max-w-[11rem] disabled:opacity-50"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-200 bg-slate-800/90 border border-slate-700/80 hover:bg-slate-700/80 hover:text-white transition-colors max-w-[11rem] disabled:opacity-50 cursor-pointer"
               title={currentPageLabel}
             >
               <span className="truncate">{currentPageLabel}</span>
               <ChevronDown className="w-3 h-3 opacity-60 shrink-0" />
             </button>
             {menu === 'pages' && (
-              <div className="absolute right-0 top-full mt-2 z-50 min-w-[220px] py-1.5 rounded-2xl border border-slate-200 bg-white shadow-xl overflow-hidden">
-                <p className="px-4 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                  Go to page
+              <div className="absolute right-0 top-full mt-1.5 z-50 min-w-[220px] py-1.5 rounded-xl border border-slate-200 bg-white text-slate-800 shadow-xl overflow-hidden">
+                <p className="px-3.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Switch funnel page
                 </p>
                 {pageNavItems.map((item) => {
-                  const itemStep = String(item.step || '').toLowerCase();
+                  const itemStep = String(item.step || '').toLowerCase()
                   const effectiveStep =
-                    currentPage === 'OTP' ? currentStep || 'number' : currentStep;
+                    currentPage === 'OTP' ? currentStep || 'number' : currentStep
                   const active =
                     item.pageType === currentPage &&
-                    (itemStep ? itemStep === effectiveStep : !itemStep);
+                    (itemStep ? itemStep === effectiveStep : !itemStep)
                   return (
                     <button
                       key={item.key}
                       type="button"
-                      className={`w-full text-left px-4 py-2 text-xs font-semibold flex items-center gap-2 transition-colors ${
+                      className={`w-full text-left px-3.5 py-2 text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
                         active
-                          ? 'bg-indigo-50 text-indigo-700'
-                          : 'text-slate-700 hover:bg-slate-100'
+                          ? 'bg-accent-muted text-accent'
+                          : 'text-slate-700 hover:bg-slate-50'
                       }`}
                       onClick={() => openPage(item)}
                     >
                       <span className="flex-1 truncate">{item.label}</span>
                       {pagesWithContent.has(item.pageType) && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" title="Has content" />
+                        <span
+                          className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"
+                          title="Has saved content"
+                        />
                       )}
                     </button>
-                  );
+                  )
                 })}
               </div>
             )}
@@ -318,9 +362,9 @@ export function EditorToolbar({
         <button
           type="button"
           onClick={onPreview}
-          className="hidden sm:flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 hover:border-slate-400 transition-all shadow-sm"
+          className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-200 bg-slate-800/90 border border-slate-700/80 hover:bg-slate-700/80 hover:text-white transition-colors cursor-pointer"
         >
-          <Eye className="w-3.5 h-3.5 text-slate-500" />
+          <Eye className="w-3.5 h-3.5 text-slate-400" />
           <span>Preview</span>
         </button>
 
@@ -328,30 +372,30 @@ export function EditorToolbar({
           <button
             type="button"
             onClick={() => setMenu((open) => (open === 'export' ? null : 'export'))}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 hover:border-slate-400 transition-all shadow-sm"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-200 bg-slate-800/90 border border-slate-700/80 hover:bg-slate-700/80 hover:text-white transition-colors cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
+            <Download className="w-3.5 h-3.5 text-slate-400" />
             <span>Export</span>
             <ChevronDown className="w-3 h-3 opacity-60" />
           </button>
           {menu === 'export' && (
-            <div className="absolute right-0 top-full mt-2 z-50 min-w-[200px] py-2 rounded-2xl border border-slate-200 bg-white shadow-xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150">
+            <div className="absolute right-0 top-full mt-1.5 z-50 min-w-[190px] py-1.5 rounded-xl border border-slate-200 bg-white text-slate-800 shadow-xl overflow-hidden">
               <button
                 type="button"
-                className="w-full text-left px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
                 onClick={() => {
-                  setMenu(null);
-                  onExportCurrent();
+                  setMenu(null)
+                  onExportCurrent()
                 }}
               >
                 Current page (.html)
               </button>
               <button
                 type="button"
-                className="w-full text-left px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
                 onClick={() => {
-                  setMenu(null);
-                  onExportAll();
+                  setMenu(null)
+                  onExportAll()
                 }}
               >
                 All pages (.zip)
@@ -364,25 +408,23 @@ export function EditorToolbar({
           type="button"
           onClick={onSave}
           disabled={saving}
-          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 hover:border-slate-400 transition-all shadow-sm disabled:opacity-50"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-200 bg-slate-800/90 border border-slate-700/80 hover:bg-slate-700/80 hover:text-white transition-colors disabled:opacity-50 cursor-pointer"
         >
-          <Save className="w-3.5 h-3.5 text-slate-500" />
+          <Save className="w-3.5 h-3.5 text-slate-400" />
           <span className="hidden sm:inline">Save</span>
         </button>
 
-        {/* Canva Signature Indigo CTA */}
         <button
           type="button"
           onClick={onPublish}
-          className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm border border-indigo-600 transition-all active:scale-[0.98]"
+          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 shadow-sm shadow-blue-950/50 transition-all active:scale-[0.98] cursor-pointer"
         >
           <Sparkles className="w-3.5 h-3.5" />
           <span>Save &amp; preview</span>
         </button>
       </div>
     </header>
-  );
+  )
 }
 
-export default EditorToolbar;
-
+export default EditorToolbar

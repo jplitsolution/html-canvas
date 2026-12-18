@@ -29,7 +29,7 @@ export function setupTextEditing(editor, onContentChange) {
     requestAnimationFrame(() => {
       try {
         configureAsTextComponent(component);
-      } catch (error) {
+      } catch {
         // Silently fail for individual components
       }
     });
@@ -46,7 +46,9 @@ export function setupTextEditing(editor, onContentChange) {
       configureAsTextComponent(component);
       component.set('editable', true);
       editor.runCommand('core:rte');
-    } catch (_) {}
+    } catch {
+      /* noop */
+    }
   });
 
   editor.on('component:update:content', notify);

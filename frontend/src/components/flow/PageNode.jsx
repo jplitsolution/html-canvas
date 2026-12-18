@@ -40,7 +40,7 @@ function PageNode({ data, selected }) {
             e.stopPropagation()
             data.onEdit?.()
           }}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-white border border-zinc-200 text-zinc-700 hover:bg-indigo-50 hover:border-indigo-300 hover:text-indigo-700 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-white border border-zinc-200 text-zinc-700 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-colors cursor-pointer"
           title="Edit page content"
         >
           <Pencil className="w-3 h-3" />
