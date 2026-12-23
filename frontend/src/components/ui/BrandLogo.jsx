@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { brand, partner } from '../../theme/brand'
 
 const LOGO_HEIGHTS = {
   sm: 'h-6',
@@ -13,23 +14,27 @@ const WORDMARK_SIZES = {
 }
 
 /**
- * Primary platform brand mark. The logo is placed on a white chip with a subtle
- * ring so it reads cleanly on both light and dark surfaces (Stripe-style).
+ * Primary platform brand mark. Reads name, logo, and alt text from
+ * root `branding/brand.config.json`.
  */
 function BrandLogo({ size = 'md', showWordmark = true, className = '' }) {
+  const logoSrc = brand.logo || '/branding/logo.png'
+  const brandName = brand.name || 'WAP Manager'
+  const logoAlt = brand.logoAlt || brandName
+
   return (
     <span className={`inline-flex items-center gap-2.5 ${className}`}>
       <span className="inline-flex items-center justify-center rounded-lg bg-white p-1 shadow-sm ring-1 ring-black/5">
         <img
-          src="/logos/platform-logo.png"
-          alt="WAP Manager"
+          src={logoSrc}
+          alt={logoAlt}
           className={`${LOGO_HEIGHTS[size]} w-auto object-contain`}
           draggable="false"
         />
       </span>
       {showWordmark && (
         <span className={`font-semibold text-fg tracking-tight ${WORDMARK_SIZES[size]}`}>
-          WAP Manager
+          {brandName}
         </span>
       )}
     </span>
@@ -37,22 +42,28 @@ function BrandLogo({ size = 'md', showWordmark = true, className = '' }) {
 }
 
 /**
- * Co-branding partner mark (Zain). Meant to sit at the top of a surface next to
- * the primary brand — never in a footer.
+ * Co-branding partner mark. Controlled via `partner` in
+ * root `branding/brand.config.json` (can be disabled with `enabled: false`).
  */
 export const PartnerBadge = memo(function PartnerBadge({
-  label = 'In partnership with',
+  label,
   className = '',
 }) {
+  if (!partner.enabled) return null
+
+  const badgeLabel = label || partner.label || 'In partnership with'
+  const partnerLogo = partner.logo || '/branding/partner-logo.png'
+  const partnerAlt = partner.logoAlt || partner.name || 'Partner'
+
   return (
     <span className={`inline-flex items-center gap-2 ${className}`}>
       <span className="text-[10px] font-medium uppercase tracking-wider text-fg-subtle whitespace-nowrap">
-        {label}
+        {badgeLabel}
       </span>
       <span className="inline-flex items-center justify-center rounded-md bg-white px-1.5 py-1 shadow-sm ring-1 ring-black/5">
         <img
-          src="/logos/zain-logo.png"
-          alt="Zain"
+          src={partnerLogo}
+          alt={partnerAlt}
           className="h-4 w-auto object-contain"
           draggable="false"
         />

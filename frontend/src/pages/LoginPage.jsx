@@ -6,6 +6,7 @@ import AppShell from '../components/ui/AppShell'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
 import BrandLogo, { PartnerBadge } from '../components/ui/BrandLogo'
+import { brand } from '../theme/brand'
 
 function LoginPage() {
   const navigate = useNavigate()
@@ -52,9 +53,9 @@ function LoginPage() {
         <div className="w-full max-w-sm animate-slide-up">
           <div className="flex flex-col items-center text-center mb-8">
             <BrandLogo size="lg" showWordmark={false} className="mb-4" />
-            <h1 className="text-2xl font-semibold text-fg">WAP Manager</h1>
+            <h1 className="text-2xl font-semibold text-fg">{brand.name || 'WAP Manager'}</h1>
             <p className="text-sm text-fg-muted mt-1">
-              Campaign management platform
+              {brand.tagline || 'Campaign management platform'}
             </p>
             <PartnerBadge className="mt-4" />
           </div>
@@ -98,7 +99,7 @@ function LoginPage() {
           </div>
 
           <p className="text-center text-xs text-fg-subtle mt-6">
-            Manage subscription funnels by country and operator
+            {brand.footerNote || 'Manage subscription funnels by country and operator'}
           </p>
         </div>
       </div>

@@ -1,9 +1,11 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '../index.css'
+import { applyBranding } from '../theme/applyBranding'
 import App from './App'
 import { isChunkLoadError, reloadOnceForStaleChunk, stripChunkReloadParam } from '../utils/lazyWithRetry'
 
+applyBranding()
 stripChunkReloadParam()
 
 window.addEventListener('vite:preloadError', (event) => {

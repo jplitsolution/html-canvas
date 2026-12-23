@@ -1,5 +1,6 @@
 import { Queue, Worker } from 'bullmq';
 import getConfig from '../../config/configuration.js';
+import { getBrandName } from '../../config/brand.js';
 import { redisService } from '../../common/services/redis.service.js';
 import { alertsService } from './alerts.service.js';
 
@@ -26,7 +27,8 @@ const getBullConnection = () => {
 const buildZeroConvPayload = (market) => {
   const code = `${market.countryCode}-${market.operatorCode}`;
   const label = `${market.countryName} - ${market.operatorName} (${code})`;
-  const subject = `[WAP Manager] Zero-Conversion Alert: ${label}`;
+  const brandName = getBrandName();
+  const subject = `[${brandName}] Zero-Conversion Alert: ${label}`;
   const telegramHtml = [
     `⚠️ <b>Zero-Conversion Alert</b>`,
     `<b>Market:</b> ${label}`,
@@ -150,17 +152,18 @@ export const enqueueTestAlert = async (userId) => {
   if (!notifyQueue) {
     throw new Error('Alert worker is not initialized');
   }
+  const brandName = getBrandName();
   const payload = {
-    subject: '[WAP Manager] Test Zero-Conversion Alert',
+    subject: `[${brandName}] Test Zero-Conversion Alert`,
     telegramHtml: [
-      `✅ <b>WAP Manager Test Alert</b>`,
+      `✅ <b>${brandName} Test Alert</b>`,
       `Your single Telegram/Email alert configuration is working via Redis + BullMQ.`,
     ].join('\n'),
     emailText:
-      'WAP Manager Test Alert: Your single Telegram/Email alert configuration is working via Redis + BullMQ.',
+      `${brandName} Test Alert: Your single Telegram/Email alert configuration is working via Redis + BullMQ.`,
     emailHtml: `
       <div style="font-family: Arial, sans-serif; line-height: 1.5;">
-        <h3 style="margin: 0 0 8px; color: #15803d;">✅ WAP Manager Test Alert</h3>
+        <h3 style="margin: 0 0 8px; color: #15803d;">✅ ${brandName} Test Alert</h3>
         <p style="margin: 0;">Your single Telegram/Email alert configuration is working via Redis + BullMQ.</p>
       </div>
     `,

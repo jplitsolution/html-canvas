@@ -20,3 +20,6 @@ safwap-server-backup
 # reports / generated files
 *.xlsx
 *.pdf
+
+# white-label branding config & assets
+branding/

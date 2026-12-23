@@ -2,6 +2,7 @@ import { ConversionPostbackStatus } from '../../../database/entities/conversion-
 import { ApiCallType } from '../../../database/entities/api-call-log.entity.js';
 import { VisitEventType } from '../../../database/entities/visit-event.entity.js';
 import { DEFAULT_TIMEZONE, normalizeTimezone } from '../../../common/zoned-day.js';
+import { getBrandName } from '../../../config/brand.js';
 
 export const DAY_REPORT_HE_LOG_TYPES = [
   ApiCallType.HE_REDIRECT,
@@ -492,7 +493,8 @@ export function formatDayReportText(report, timezone) {
   const generated = formatInZone(report.generatedAt || new Date(), tz);
 
   lines.push(bar);
-  lines.push('WAP MANAGER — POSTBACK DAY LOG  (source of truth for ops)');
+  const brandName = getBrandName().toUpperCase();
+  lines.push(`${brandName} — POSTBACK DAY LOG  (source of truth for ops)`);
   lines.push(`Date: ${report.date || ''}   timezone: ${tz}`);
   if (report.from && report.to && report.from !== report.to) {
     lines.push(`Range: ${report.from} → ${report.to}`);
