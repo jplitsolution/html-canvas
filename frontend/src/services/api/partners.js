@@ -194,13 +194,18 @@ function downloadBlob(filename, blob) {
   URL.revokeObjectURL(url)
 }
 
-/** Export date-range logs as CSV or TXT (also written on the API host). */
+/** Export date-range logs as streamed CSV or TXT. */
 export async function exportPostbackDayReport(opts = {}) {
   const format = opts.format === 'txt' ? 'txt' : 'csv'
   const params = reportQuery({ ...opts, format })
   const token = getAuthToken()
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), 180000)
+  const IDLE_TIMEOUT_MS = 180000
+  let timeoutId = setTimeout(() => controller.abort(), IDLE_TIMEOUT_MS)
+  const resetIdleTimer = () => {
+    clearTimeout(timeoutId)
+    timeoutId = setTimeout(() => controller.abort(), IDLE_TIMEOUT_MS)
+  }
   try {
     const response = await fetch(
       `${getApiBase()}/partners/postbacks/day-report?${params.toString()}`,
@@ -213,7 +218,24 @@ export async function exportPostbackDayReport(opts = {}) {
       const error = await response.json().catch(() => ({ message: response.statusText }))
       throw new Error(error.message || 'Failed to export logs')
     }
-    const blob = await response.blob()
+    resetIdleTimer()
+    let blob
+    if (response.body?.getReader) {
+      const reader = response.body.getReader()
+      const chunks = []
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        resetIdleTimer()
+        if (value) chunks.push(value)
+      }
+      const contentType =
+        response.headers.get('Content-Type') ||
+        (format === 'txt' ? 'text/plain; charset=utf-8' : 'text/csv; charset=utf-8')
+      blob = new Blob(chunks, { type: contentType })
+    } else {
+      blob = await response.blob()
+    }
     const filename =
       response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ||
       `postback-logs-${opts.from || opts.date || 'export'}.${format === 'txt' ? 'txt' : 'csv'}`
@@ -221,7 +243,7 @@ export async function exportPostbackDayReport(opts = {}) {
     return { filename }
   } catch (err) {
     if (err?.name === 'AbortError') {
-      throw new Error('Export timed out. Try a shorter date range.')
+      throw new Error('Export timed out waiting for data. Try a shorter date range.')
     }
     throw err
   } finally {

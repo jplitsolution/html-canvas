@@ -75,6 +75,7 @@ export const initDatabase = async () => {
   await ensureChargeFieldsOnPostbacks(dataSource);
   await ensureMarketZeroConvAlertsSchema(dataSource);
   await ensureVisitsUpdatedAtIndexes(dataSource);
+  await ensurePostbackExportIndexes(dataSource);
   return dataSource;
 };
 
@@ -920,6 +921,50 @@ async function ensureVisitsUpdatedAtIndexes(ds) {
     }
   } catch (err) {
     console.warn('ensureVisitsUpdatedAtIndexes:', err.message);
+  }
+}
+
+async function ensurePostbackExportIndexes(ds) {
+  const dbType = ds.options.type || 'postgres';
+  try {
+    if (dbType === 'postgres') {
+      await ds.query(`
+        CREATE INDEX IF NOT EXISTS "IDX_api_call_logs_created_at"
+        ON "api_call_logs" ("created_at" DESC, "id" DESC)
+      `);
+      await ds.query(`
+        CREATE INDEX IF NOT EXISTS "IDX_api_call_logs_campaign_type_created_at"
+        ON "api_call_logs" ("campaign_id", "call_type", "created_at" DESC)
+      `);
+      await ds.query(`
+        CREATE INDEX IF NOT EXISTS "IDX_postbacks_created_at_id"
+        ON "conversion_postbacks" ("created_at" DESC, "id" DESC)
+      `);
+      await ds.query(`
+        CREATE INDEX IF NOT EXISTS "IDX_visit_events_type_created_at"
+        ON "visit_events" ("event_type", "created_at" DESC)
+      `);
+    } else if (dbType === 'mysql' || dbType === 'mariadb') {
+      const specs = [
+        ['api_call_logs', 'IDX_api_call_logs_created_at', '`created_at` DESC, `id` DESC'],
+        ['api_call_logs', 'IDX_api_call_logs_campaign_type_created_at', '`campaign_id`, `call_type`, `created_at` DESC'],
+        ['conversion_postbacks', 'IDX_postbacks_created_at_id', '`created_at` DESC, `id` DESC'],
+        ['visit_events', 'IDX_visit_events_type_created_at', '`event_type`, `created_at` DESC'],
+      ];
+      for (const [table, idxName, cols] of specs) {
+        const idxRows = await ds.query(
+          `SELECT COUNT(*) AS cnt FROM information_schema.STATISTICS
+           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?`,
+          [table, idxName],
+        );
+        const idxCnt = Number(idxRows?.[0]?.cnt ?? idxRows?.[0]?.CNT ?? 0);
+        if (!idxCnt) {
+          await ds.query(`CREATE INDEX \`${idxName}\` ON \`${table}\` (${cols})`);
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('ensurePostbackExportIndexes:', err.message);
   }
 }
 

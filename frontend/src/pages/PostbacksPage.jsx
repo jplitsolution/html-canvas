@@ -285,7 +285,7 @@ function PostbacksPage() {
         q: q || undefined,
         format: 'csv',
       })
-      addToast(`Exported ${result.filename} (also saved on server)`, 'success')
+      addToast(`Exported ${result.filename}`, 'success')
     } catch (err) {
       addToast(err?.message || 'Failed to export logs', 'error')
     } finally {

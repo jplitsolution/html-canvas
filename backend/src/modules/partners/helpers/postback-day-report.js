@@ -36,14 +36,48 @@ export function digitsMsisdn(value) {
   return String(value || '').replace(/\D/g, '');
 }
 
-export function todayYmd(timezone, now = new Date()) {
+const dateFormatterCache = new Map();
+const ymdFormatterCache = new Map();
+
+function getDateFormatter(timezone) {
   const tz = normalizeTimezone(timezone || DEFAULT_TIMEZONE);
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: tz,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now);
+  let entry = dateFormatterCache.get(tz);
+  if (!entry) {
+    entry = {
+      fmt: new Intl.DateTimeFormat('en-CA', {
+        timeZone: tz,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+      }),
+      abbr: tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta' ? 'IST' : tz,
+    };
+    dateFormatterCache.set(tz, entry);
+  }
+  return entry;
+}
+
+function getYmdFormatter(timezone) {
+  const tz = normalizeTimezone(timezone || DEFAULT_TIMEZONE);
+  let fmt = ymdFormatterCache.get(tz);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    ymdFormatterCache.set(tz, fmt);
+  }
+  return fmt;
+}
+
+export function todayYmd(timezone, now = new Date()) {
+  return getYmdFormatter(timezone).format(now);
 }
 
 export function ymdInZone(date, timezone) {
@@ -56,22 +90,11 @@ export function formatInZone(date, timezone) {
   if (!date) return '';
   const d = date instanceof Date ? date : new Date(date);
   if (Number.isNaN(d.getTime())) return String(date);
-  const tz = normalizeTimezone(timezone || DEFAULT_TIMEZONE);
-  const fmt = new Intl.DateTimeFormat('en-CA', {
-    timeZone: tz,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  });
+  const { fmt, abbr } = getDateFormatter(timezone);
   const bag = {};
   for (const part of fmt.formatToParts(d)) {
     if (part.type !== 'literal') bag[part.type] = part.value;
   }
-  const abbr = tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta' ? 'IST' : tz;
   return `${bag.year}-${bag.month}-${bag.day} ${bag.hour}:${bag.minute}:${bag.second} ${abbr}`;
 }
 
@@ -241,6 +264,7 @@ export function buildNumberStory({
   events = [],
   vendor = null,
   campaign = null,
+  includeTimeline = true,
 } = {}) {
   const billingLogs = logs.filter((l) => l.callType === ApiCallType.BILLING_CALLBACK);
   const vendorLogs = logs.filter((l) => l.callType === ApiCallType.VENDOR_POSTBACK);
@@ -341,36 +365,38 @@ export function buildNumberStory({
       'WAITING — postback queued. Billing callback not confirmed. Vendor CPA not fired.';
   }
 
-  const timeline = [
-    ...logs.map((l) => ({
-      at: l.createdAt || null,
-      source: 'api_call_logs',
-      type: l.callType,
-      ok: l.success !== false,
-      http: l.responseStatus ?? null,
-      url: l.requestUrl || '',
-      body: clip(l.responseBody || l.requestBody, 500),
-      error: l.errorMessage || '',
-      detail: [
-        l.success === false ? 'FAILED' : 'OK',
-        l.responseStatus != null ? `HTTP ${l.responseStatus}` : '',
-        l.errorMessage || '',
-      ]
-        .filter(Boolean)
-        .join('  '),
-    })),
-    ...events.map((e) => ({
-      at: e.createdAt || null,
-      source: 'visit_events',
-      type: e.eventType,
-      ok: e.eventType !== VisitEventType.POSTBACK_FAILED,
-      http: null,
-      url: '',
-      body: clip(e.metadata, 400),
-      error: '',
-      detail: e.eventType,
-    })),
-  ].sort((a, b) => ts(a.at) - ts(b.at));
+  const timeline = includeTimeline
+    ? [
+        ...logs.map((l) => ({
+          at: l.createdAt || null,
+          source: 'api_call_logs',
+          type: l.callType,
+          ok: l.success !== false,
+          http: l.responseStatus ?? null,
+          url: l.requestUrl || '',
+          body: clip(l.responseBody || l.requestBody, 500),
+          error: l.errorMessage || '',
+          detail: [
+            l.success === false ? 'FAILED' : 'OK',
+            l.responseStatus != null ? `HTTP ${l.responseStatus}` : '',
+            l.errorMessage || '',
+          ]
+            .filter(Boolean)
+            .join('  '),
+        })),
+        ...events.map((e) => ({
+          at: e.createdAt || null,
+          source: 'visit_events',
+          type: e.eventType,
+          ok: e.eventType !== VisitEventType.POSTBACK_FAILED,
+          http: null,
+          url: '',
+          body: clip(e.metadata, 400),
+          error: '',
+          detail: e.eventType,
+        })),
+      ].sort((a, b) => ts(a.at) - ts(b.at))
+    : [];
 
   const visitId = postback?.visitId || logs.find((l) => l.visitId)?.visitId || null;
   const clickId = postback?.clickId || logs.find((l) => l.clickId)?.clickId || null;
@@ -652,69 +678,73 @@ function csvCell(value) {
   return str;
 }
 
+export const DAY_REPORT_CSV_HEADERS = [
+  'msisdn',
+  'queued',
+  'queued_at',
+  'status',
+  'billing_received',
+  'billing_received_at',
+  'vendor_fired',
+  'vendor_fire_status',
+  'vendor_fired_at',
+  'vendor_http',
+  'vendor_name',
+  'vendor_code',
+  'campaign',
+  'click_id',
+  'rcid',
+  'campid',
+  'tracking_campid',
+  'visit_id',
+  'postback_id',
+  'outcome',
+  'verdict',
+  'cg_url',
+  'he_error',
+  'msisdn_received',
+  'unmatched',
+];
+
+export function formatDayReportCsvRow(n, timezone) {
+  const tz = normalizeTimezone(timezone || DEFAULT_TIMEZONE);
+  return [
+    n.msisdn,
+    n.queued ? 'YES' : 'NO',
+    formatInZone(n.queuedAt, tz),
+    n.status || '',
+    n.billingReceived ? 'YES' : 'NO',
+    formatInZone(n.billingReceivedAt, tz),
+    n.vendorFired ? 'YES' : 'NO',
+    n.vendorFireStatus || '',
+    formatInZone(n.vendorFiredAt, tz),
+    n.vendorHttp ?? '',
+    n.vendorName || '',
+    n.vendorCode || '',
+    n.campaignName || '',
+    n.clickId || '',
+    n.rcid || '',
+    n.campid || '',
+    n.trackingCampid || '',
+    n.visitId ?? '',
+    n.postbackId ?? '',
+    n.outcome || '',
+    n.outcomeLabel || '',
+    n.cgUrl || '',
+    n.heError || '',
+    n.msisdnReceived ? 'YES' : 'NO',
+    n.unmatched ? 'YES' : 'NO',
+  ]
+    .map(csvCell)
+    .join(',');
+}
+
 /** Spreadsheet export — one row per MSISDN. */
 export function formatDayReportCsv(report, timezone) {
   const tz = normalizeTimezone(timezone || report.timezone || DEFAULT_TIMEZONE);
-  const headers = [
-    'msisdn',
-    'queued',
-    'queued_at',
-    'status',
-    'billing_received',
-    'billing_received_at',
-    'vendor_fired',
-    'vendor_fire_status',
-    'vendor_fired_at',
-    'vendor_http',
-    'vendor_name',
-    'vendor_code',
-    'campaign',
-    'click_id',
-    'rcid',
-    'campid',
-    'tracking_campid',
-    'visit_id',
-    'postback_id',
-    'outcome',
-    'verdict',
-    'cg_url',
-    'he_error',
-    'msisdn_received',
-    'unmatched',
-  ];
-  const rows = [headers.join(',')];
+  const rows = [DAY_REPORT_CSV_HEADERS.join(',')];
   for (const n of report.numbers || []) {
-    rows.push(
-      [
-        n.msisdn,
-        n.queued ? 'YES' : 'NO',
-        formatInZone(n.queuedAt, tz),
-        n.status || '',
-        n.billingReceived ? 'YES' : 'NO',
-        formatInZone(n.billingReceivedAt, tz),
-        n.vendorFired ? 'YES' : 'NO',
-        n.vendorFireStatus || '',
-        formatInZone(n.vendorFiredAt, tz),
-        n.vendorHttp ?? '',
-        n.vendorName || '',
-        n.vendorCode || '',
-        n.campaignName || '',
-        n.clickId || '',
-        n.rcid || '',
-        n.campid || '',
-        n.trackingCampid || '',
-        n.visitId ?? '',
-        n.postbackId ?? '',
-        n.outcome || '',
-        n.outcomeLabel || '',
-        n.cgUrl || '',
-        n.heError || '',
-        n.msisdnReceived ? 'YES' : 'NO',
-        n.unmatched ? 'YES' : 'NO',
-      ]
-        .map(csvCell)
-        .join(','),
-    );
+    rows.push(formatDayReportCsvRow(n, tz));
   }
   return `\uFEFF${rows.join('\n')}\n`;
 }

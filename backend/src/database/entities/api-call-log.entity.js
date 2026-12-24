@@ -128,5 +128,7 @@ export const ApiCallLogSchema = new EntitySchema({
     { name: 'IDX_api_call_logs_rcid', columns: ['rcid'] },
     { name: 'IDX_api_call_logs_click_id', columns: ['clickId'] },
     { name: 'IDX_api_call_logs_visit_id', columns: ['visitId'] },
+    { name: 'IDX_api_call_logs_created_at', columns: ['createdAt', 'id'] },
+    { name: 'IDX_api_call_logs_campaign_type_created_at', columns: ['campaignId', 'callType', 'createdAt'] },
   ],
 });

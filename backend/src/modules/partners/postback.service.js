@@ -51,7 +51,7 @@ export const createPostbackService = () => {
     firePostback,
   });
 
-  const { getSummary, listStatusOptions, listPostbacks, getPostbackById, getDayReport } =
+  const { getSummary, listStatusOptions, listPostbacks, getPostbackById, getDayReport, streamDayReportCsv } =
     createPostbackQuery({
       getPostbackRepo,
       getVendorRepo,
@@ -82,6 +82,7 @@ export const createPostbackService = () => {
     listPostbacks,
     getPostbackById,
     getDayReport,
+    streamDayReportCsv,
   };
 };
 

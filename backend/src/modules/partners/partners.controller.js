@@ -87,8 +87,12 @@ export const partnersController = {
   }),
 
   postbacksDayReport: asyncHandler(async (req, res) => {
-    const data = await postbackService.getDayReport(req.user.id, req.query || {});
     const format = String(req.query.format || 'json').toLowerCase();
+    if (format === 'csv') {
+      return postbackService.streamDayReportCsv(req.user.id, req.query || {}, res);
+    }
+
+    const data = await postbackService.getDayReport(req.user.id, req.query || {});
     const range = { from: data.from || data.date, to: data.to || data.date };
     const writeFile =
       format !== 'json' ||
@@ -96,11 +100,11 @@ export const partnersController = {
     let file = null;
     let csvFile = null;
     let fileError = null;
-    const csv = format === 'csv' || writeFile ? formatDayReportCsv(data, data.timezone) : '';
     if (writeFile) {
       try {
         file = await writeDayReportFile(data.text, range);
-        if (format === 'csv') {
+        if (format === 'json') {
+          const csv = formatDayReportCsv(data, data.timezone);
           csvFile = await writeDayReportFile(csv, range, undefined, 'csv');
         }
       } catch (err) {
@@ -108,12 +112,6 @@ export const partnersController = {
       }
     }
 
-    if (format === 'csv') {
-      const name = csvFile?.filename || `postback-logs-${range.from}.csv`;
-      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
-      return res.send(csv);
-    }
     if (format === 'txt' || format === 'text') {
       const name = file?.filename || `postback-logs-${range.from}.txt`;
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
