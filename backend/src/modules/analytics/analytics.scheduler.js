@@ -1,5 +1,4 @@
 import { CronJob } from 'cron';
-import { analyticsService } from './analytics.service.js';
 import { dailyStatsService } from './daily-stats.service.js';
 
 let jobs = [];
@@ -12,17 +11,12 @@ export const startAnalyticsScheduler = () => {
     timeZone: 'Asia/Kolkata',
     start: true,
     onTick: async () => {
-      console.log('Running midnight IST stats rollup + archive job');
+      console.log('Running midnight IST stats rollup job');
       try {
         const rolled = await dailyStatsService.rollupRecent('Asia/Kolkata');
         console.log('Closing yesterday into daily_stats', rolled);
       } catch (err) {
         console.error(`Daily stats rollup failed: ${err.message}`);
-      }
-      try {
-        await analyticsService.archiveOldData();
-      } catch (err) {
-        console.error(`Database archiving failed: ${err.message}`);
       }
     },
   });

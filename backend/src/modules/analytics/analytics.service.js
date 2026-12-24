@@ -1,5 +1,3 @@
-import * as fs from 'fs/promises';
-import * as path from 'path';
 import { Like } from 'typeorm';
 import { getDataSource, getRepository } from '../../database/index.js';
 import { Visit, VisitStatus } from '../../database/entities/visit.entity.js';
@@ -14,7 +12,6 @@ import { campaignVendorPerf } from '../otp/helpers/conversion.js';
 import { normalizeFailureReason } from '../otp/helpers/failure-reason.js';
 import { resolveFlowOrBoth } from '../flow/flows/index.js';
 import { resolveConversionRule } from '../flow/flows/conversion-rule.js';
-import getConfig from '../../config/configuration.js';
 import { filledTrackingValue } from '../flow/helpers/placeholder-macro.js';
 import { isActiveSubscriberStatus } from '../flow/helpers/checksub-rules.js';
 import { HELD_OTP_MESSAGE } from '../otp/helpers/payout.js';
@@ -684,71 +681,9 @@ export const createAnalyticsService = () => {
     };
   };
 
+  /** Retention delete is disabled. Visits and visit_events stay in the database. */
   const archiveOldData = async () => {
-    const config = getConfig();
-    const retentionDays = config.archiveRetentionDays || 30;
-    const thresholdDate = new Date();
-    thresholdDate.setDate(thresholdDate.getDate() - retentionDays);
-
-    const archivesDir = path.join(process.cwd(), 'archives');
-    try {
-      await fs.mkdir(archivesDir, { recursive: true });
-    } catch (err) {
-      console.error(`Failed to create archives directory: ${err.message}`);
-      return;
-    }
-
-    const timestampStr = new Date().toISOString().split('T')[0];
-    const eventsFile = path.join(
-      archivesDir,
-      `visit_events_${timestampStr}.jsonl`,
-    );
-    const visitsFile = path.join(archivesDir, `visits_${timestampStr}.jsonl`);
-
-    let eventsArchived = 0;
-    let visitsArchived = 0;
-
-    try {
-      const qbEvents = getVisitEventRepo()
-        .createQueryBuilder('ve')
-        .where('ve.createdAt < :date', { date: thresholdDate });
-
-      const oldEvents = await qbEvents.getMany();
-      if (oldEvents.length > 0) {
-        const lines = oldEvents.map((e) => JSON.stringify(e)).join('\n') + '\n';
-        await fs.appendFile(eventsFile, lines, 'utf8');
-        eventsArchived = oldEvents.length;
-
-        const ids = oldEvents.map((e) => e.id);
-        for (let i = 0; i < ids.length; i += 1000) {
-          const batch = ids.slice(i, i + 1000);
-          await getVisitEventRepo().delete(batch);
-        }
-      }
-    } catch (err) {
-      console.error(`Error archiving visit events: ${err.message}`);
-    }
-
-    try {
-      const qbVisits = getVisitRepo()
-        .createQueryBuilder('v')
-        .where('v.createdAt < :date', { date: thresholdDate });
-
-      const oldVisits = await qbVisits.getMany();
-      if (oldVisits.length > 0) {
-        const lines = oldVisits.map((v) => JSON.stringify(v)).join('\n') + '\n';
-        await fs.appendFile(visitsFile, lines, 'utf8');
-        visitsArchived = oldVisits.length;
-
-        const ids = oldVisits.map((v) => v.id);
-        for (let i = 0; i < ids.length; i += 1000) {
-          const batch = ids.slice(i, i + 1000);
-          await getVisitRepo().delete(batch);
-        }
-      }
-    } catch (err) {
-      console.error(`Error archiving visits: ${err.message}`);
-    }
+    return { skipped: true, reason: 'visit retention delete disabled' };
   };
 
   const getVisitDetail = async (visitId, userId) => {
