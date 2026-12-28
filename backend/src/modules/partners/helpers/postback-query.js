@@ -24,7 +24,6 @@ import {
 } from './operator-callback-status.js';
 import { filterCampaignsByMarket, parseMultiParam } from './campaign-market.js';
 import {
-  DAY_REPORT_CSV_HEADERS,
   DAY_REPORT_EVENT_TYPES,
   DAY_REPORT_HE_LOG_TYPES,
   DAY_REPORT_HIT_TYPES,
@@ -33,14 +32,22 @@ import {
   buildNumberStory,
   digitsMsisdn,
   emptyDayReport,
-  formatDayReportCsvRow,
-  formatDayReportText,
   isHeFailCgRedirect,
   summarizeHits,
   summarizeStories,
   todayYmd,
 } from './postback-day-report.js';
 import { dayReportFilename } from './postback-day-report-file.js';
+import {
+  csvHeadersForExport,
+  filterHitsForExport,
+  filterNumbersForExport,
+  formatExportText,
+  formatHitCsvRow,
+  formatNumberCsvRow,
+  numbersOnlyExport,
+  postbackMatchesPageFilters,
+} from './postback-export.js';
 
 function applyChecksubStatusFilter(qb, tokens) {
   const outcomes = [];
@@ -1135,7 +1142,7 @@ export function createPostbackQuery(deps) {
     const missingMsisdns = [...byMsisdn.values()]
       .filter((b) => !b.postback)
       .map((b) => b.msisdn);
-    if (missingMsisdns.length) {
+    if (missingMsisdns.length && filters.exportType !== 'conversions') {
       const extra = [];
       for (let i = 0; i < missingMsisdns.length; i += 1000) {
         const chunk = missingMsisdns.slice(i, i + 1000);
@@ -1253,10 +1260,22 @@ export function createPostbackQuery(deps) {
       });
     }
 
-    const filteredNumbers = numbers.filter((row) =>
+    let filteredNumbers = numbers.filter((row) =>
       matchesNumberFilters(row, filters),
     );
-    const filteredHits = hits.filter((hit) => matchesHitFilters(hit, filters));
+    let filteredHits = hits.filter((hit) => matchesHitFilters(hit, filters));
+    filteredNumbers = filterNumbersForExport(
+      filteredNumbers,
+      filters.exportType,
+      from,
+      to,
+      filteredHits,
+    );
+    filteredHits = filterHitsForExport(
+      filteredHits,
+      filters.exportType,
+      filteredNumbers,
+    );
     const summary = {
       ...summarizeStories(filteredNumbers),
       ...summarizeHits(filteredHits),
@@ -1310,10 +1329,15 @@ export function createPostbackQuery(deps) {
         hitType: filters.hitType,
         q: filters.q,
         view,
+        exportType: filters.exportType,
+        rowMode: filters.rowMode,
+        columnMode: filters.columnMode,
+        columns: filters.columns,
       },
     };
-    payload.text = formatDayReportText(
+    payload.text = formatExportText(
       { ...payload, numbers: filteredNumbers, hits: filteredHits },
+      filters,
       timezone,
     );
     return payload;
@@ -1333,7 +1357,20 @@ export function createPostbackQuery(deps) {
       endYmd = swap;
     }
     const { from, to } = resolveRangeBounds({ from: startYmd, to: endYmd, timezone });
-    const filename = dayReportFilename(startYmd, endYmd, 'csv');
+    const exportOpts = parseReportQuery({ ...query, format: query.format || 'csv' });
+    const filename = dayReportFilename(startYmd, endYmd, 'csv', exportOpts.exportType);
+    const csvHeaders = csvHeadersForExport(exportOpts);
+    const exportedMsisdns = new Set();
+
+    const csvLineForStory = (story) => {
+      if (numbersOnlyExport(exportOpts)) {
+        const digits = digitsMsisdn(story.msisdn);
+        if (!digits || exportedMsisdns.has(digits)) return null;
+        exportedMsisdns.add(digits);
+        return digits;
+      }
+      return formatNumberCsvRow(story, exportOpts, timezone);
+    };
 
     let clientClosed = false;
     const onClose = () => {
@@ -1363,14 +1400,14 @@ export function createPostbackQuery(deps) {
       res.setHeader('Cache-Control', 'no-cache');
       res.setHeader('X-Accel-Buffering', 'no');
       res.flushHeaders?.();
-      await writeChunk(`\uFEFF${DAY_REPORT_CSV_HEADERS.join(',')}\n`);
+      await writeChunk(`\uFEFF${csvHeaders.join(',')}\n`);
 
       const { campaignIds, vendorIds, campaigns, vendors } = await resolveUserScope(userId);
       if (!campaignIds.length && !vendorIds.length) {
         return;
       }
 
-      const filters = parseReportQuery(query);
+      const filters = exportOpts;
       const hasMarketFilter = Boolean(
         String(query.country || '').trim() || String(query.operator || '').trim(),
       );
@@ -1433,7 +1470,9 @@ export function createPostbackQuery(deps) {
 
       // Pass 1: stream conversion_postbacks in keyset batches (ORDER BY id DESC)
       let pbCursorId = null;
-      while (!clientClosed) {
+      const runPass1 =
+        exportOpts.rowMode !== 'hits' && exportOpts.exportType !== 'callbacks';
+      while (runPass1 && !clientClosed) {
         const pbQ = getPostbackRepo()
           .createQueryBuilder('p')
           .select([
@@ -1632,7 +1671,8 @@ export function createPostbackQuery(deps) {
             includeTimeline: false,
           });
           if (matchesNumberFilters(story, filters)) {
-            lines.push(formatDayReportCsvRow(story, timezone));
+            const line = csvLineForStory(story);
+            if (line) lines.push(line);
           }
         }
         if (lines.length) {
@@ -1642,8 +1682,13 @@ export function createPostbackQuery(deps) {
       }
 
       // Pass 2: stream remaining activity (callbacks / vendor fires / HE fail->CG)
-      // whose conversion_postbacks row was NOT created in this date range
-      if (!hasPostbackOnlyFilter && !clientClosed) {
+      // whose conversion_postbacks row was NOT created in this date range.
+      // callbacks mode streams every in-range hit, including later lifecycle on old MSISDNs.
+      const runPass2 =
+        exportOpts.rowMode !== 'hits' &&
+        (exportOpts.exportType === 'callbacks' ||
+          (exportOpts.exportType === 'full' && !hasPostbackOnlyFilter));
+      if (runPass2 && !clientClosed) {
         const unmatchedHits = '(l.campaignId IS NULL AND l.callType IN (:...hitTypes))';
         let logCursorId = null;
 
@@ -1769,6 +1814,9 @@ export function createPostbackQuery(deps) {
                   'sentAt',
                   'createdAt',
                   'updatedAt',
+                  'operatorStatus',
+                  'delayedChecksubStatus',
+                  'delayedChecksubOutcome',
                 ],
               });
               for (const row of rows) {
@@ -1805,6 +1853,18 @@ export function createPostbackQuery(deps) {
 
           const lines = [];
           for (const bucket of bucketList) {
+            const hasHit = bucket.logs.some(
+              (l) =>
+                l.callType === ApiCallType.BILLING_CALLBACK ||
+                l.callType === ApiCallType.VENDOR_POSTBACK,
+            );
+            if (exportOpts.exportType === 'callbacks' && !hasHit) continue;
+            if (
+              hasPostbackOnlyFilter &&
+              !postbackMatchesPageFilters(bucket.postback, query, filters)
+            ) {
+              continue;
+            }
             const campaignId =
               bucket.postback?.campaignId ||
               bucket.logs.find((l) => l.campaignId)?.campaignId ||
@@ -1821,13 +1881,156 @@ export function createPostbackQuery(deps) {
               includeTimeline: false,
             });
             if (matchesNumberFilters(story, filters)) {
-              lines.push(formatDayReportCsvRow(story, timezone));
+              const line = csvLineForStory(story);
+              if (line) lines.push(line);
             }
           }
           if (lines.length) {
             await writeChunk(`${lines.join('\n')}\n`);
           }
           if (batchLogs.length < BATCH_SIZE) break;
+        }
+      }
+
+      if (exportOpts.rowMode === 'hits' && !clientClosed) {
+        const conversionMsisdns = new Set();
+        const conversionVisitIds = new Set();
+        if (exportOpts.exportType === 'conversions') {
+          let keyCursor = null;
+          while (!clientClosed) {
+            const keyQ = getPostbackRepo()
+              .createQueryBuilder('p')
+              .select(['p.id', 'p.msisdn', 'p.visitId'])
+              .where('p.createdAt BETWEEN :from AND :to', { from, to });
+            if (filters.campaignId) {
+              keyQ.andWhere('p.campaignId = :filterCampaignId', {
+                filterCampaignId: filters.campaignId,
+              });
+            } else if (hasMarketFilter) {
+              keyQ.andWhere('p.campaignId IN (:...marketCampaignIds)', {
+                marketCampaignIds: scopedCampaignIds,
+              });
+            }
+            if (filters.vendorId) {
+              keyQ.andWhere('p.vendorId = :filterVendorId', {
+                filterVendorId: filters.vendorId,
+              });
+            }
+            if (!filters.campaignId && !filters.vendorId && !hasMarketFilter) {
+              applyUserScope(keyQ, 'p', campaignIds, vendorIds);
+            }
+            if (filters.q) {
+              const like = `%${filters.q}%`;
+              keyQ.andWhere(
+                '(p.msisdn LIKE :like OR p.clickId LIKE :like OR p.rcid LIKE :like OR p.campid LIKE :like OR p.trackingCampid LIKE :like)',
+                { like },
+              );
+            }
+            if (statuses.length === 1) {
+              keyQ.andWhere('LOWER(p.status) = :pbStatus', { pbStatus: statuses[0] });
+            } else if (statuses.length > 1) {
+              keyQ.andWhere('LOWER(p.status) IN (:...pbStatuses)', { pbStatuses: statuses });
+            }
+            if (checksubTokens.length) applyChecksubStatusFilter(keyQ, checksubTokens);
+            if (operatorStatusFilter) {
+              keyQ.andWhere('LOWER(p.operatorStatus) = :pbOperatorStatus', {
+                pbOperatorStatus: operatorStatusFilter,
+              });
+            }
+            if (campidFilter) {
+              const campidLike = `%${campidFilter.replace(/[\\%_]/g, '\\$&')}%`;
+              keyQ.andWhere(
+                '(LOWER(p.campid) LIKE :pbCampidLike OR LOWER(p.trackingCampid) LIKE :pbCampidLike)',
+                { pbCampidLike: campidLike.toLowerCase() },
+              );
+            }
+            if (keyCursor !== null) keyQ.andWhere('p.id < :keyCursor', { keyCursor });
+            const keyBatch = await keyQ.orderBy('p.id', 'DESC').take(BATCH_SIZE).getMany();
+            if (!keyBatch.length) break;
+            keyCursor = keyBatch[keyBatch.length - 1].id;
+            for (const row of keyBatch) {
+              const digits = digitsMsisdn(row.msisdn);
+              if (digits) conversionMsisdns.add(digits);
+              if (row.visitId) conversionVisitIds.add(Number(row.visitId));
+            }
+            if (keyBatch.length < BATCH_SIZE) break;
+          }
+        }
+
+        const unmatchedHits = '(l.campaignId IS NULL AND l.callType IN (:...hitTypes))';
+        let hitCursorId = null;
+        while (!clientClosed) {
+          const hitQ = getApiCallLogRepo()
+            .createQueryBuilder('l')
+            .select([
+              'l.id',
+              'l.visitId',
+              'l.campaignId',
+              'l.msisdn',
+              'l.clickId',
+              'l.rcid',
+              'l.callType',
+              'l.requestUrl',
+              'l.requestBody',
+              'l.responseStatus',
+              'l.success',
+              'l.errorMessage',
+              'l.createdAt',
+            ])
+            .where('l.createdAt BETWEEN :from AND :to', { from, to })
+            .andWhere('l.callType IN (:...hitTypes)', { hitTypes: DAY_REPORT_HIT_TYPES });
+          if (filters.vendorId) {
+            hitQ.leftJoin(Visit, 'lv', 'lv.id = l.visitId');
+            hitQ.andWhere('lv.vendorId = :vendorFilter', {
+              vendorFilter: filters.vendorId,
+            });
+          }
+          if (filters.q) {
+            const like = `%${filters.q}%`;
+            hitQ.andWhere(
+              '(l.msisdn LIKE :like OR l.clickId LIKE :like OR l.rcid LIKE :like)',
+              { like },
+            );
+          }
+          if (scopedCampaignIds.length) {
+            if (hasMarketFilter) {
+              hitQ.andWhere('l.campaignId IN (:...campaignIds)', {
+                campaignIds: scopedCampaignIds,
+              });
+            } else {
+              hitQ.andWhere(
+                `(l.campaignId IN (:...campaignIds) OR ${unmatchedHits})`,
+                { campaignIds: scopedCampaignIds, hitTypes: DAY_REPORT_HIT_TYPES },
+              );
+            }
+          } else {
+            hitQ.andWhere(unmatchedHits, { hitTypes: DAY_REPORT_HIT_TYPES });
+          }
+          if (hitCursorId !== null) hitQ.andWhere('l.id < :hitCursorId', { hitCursorId });
+          const hitBatch = await hitQ.orderBy('l.id', 'DESC').take(BATCH_SIZE).getMany();
+          if (!hitBatch.length || clientClosed) break;
+          hitCursorId = hitBatch[hitBatch.length - 1].id;
+
+          const lines = [];
+          for (const log of hitBatch) {
+            const hit = buildCallbackHit(log, timezone);
+            if (!matchesHitFilters(hit, filters)) continue;
+            if (exportOpts.exportType === 'conversions') {
+              const digits = digitsMsisdn(hit.msisdn);
+              const visitOk = hit.visitId && conversionVisitIds.has(Number(hit.visitId));
+              if (!(digits && conversionMsisdns.has(digits)) && !visitOk) continue;
+            }
+            if (numbersOnlyExport(exportOpts)) {
+              const digits = digitsMsisdn(hit.msisdn);
+              if (!digits || exportedMsisdns.has(digits)) continue;
+              exportedMsisdns.add(digits);
+              lines.push(digits);
+            } else {
+              lines.push(formatHitCsvRow(hit, exportOpts, timezone));
+            }
+          }
+          if (lines.length) await writeChunk(`${lines.join('\n')}\n`);
+          if (hitBatch.length < BATCH_SIZE) break;
         }
       }
     } finally {

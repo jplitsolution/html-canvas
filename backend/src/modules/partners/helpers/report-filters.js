@@ -1,4 +1,5 @@
 import { ApiCallType } from '../../../database/entities/api-call-log.entity.js';
+import { availableColumnsForRowMode, resolveSelectedColumns } from './postback-export.js';
 
 export const REPORT_OUTCOMES = new Set([
   'all',
@@ -26,6 +27,42 @@ export const REPORT_HIT_FILTERS = new Set([
 
 export const REPORT_VIEWS = new Set(['numbers', 'hits', 'stats']);
 
+export const EXPORT_TYPES = new Set(['conversions', 'callbacks', 'full']);
+export const EXPORT_ROW_MODES = new Set(['numbers', 'hits', 'msisdn']);
+export const EXPORT_COLUMN_MODES = new Set(['full', 'compact', 'numbers', 'custom']);
+
+export function defaultExportTypeForFormat(format) {
+  return String(format || '').toLowerCase() === 'csv' ? 'conversions' : 'full';
+}
+
+export function parseExportOptions(query = {}, { defaultExportType } = {}) {
+  const format = String(query.format || '').toLowerCase();
+  const fallbackType = EXPORT_TYPES.has(defaultExportType)
+    ? defaultExportType
+    : defaultExportTypeForFormat(format);
+  const exportType = String(query.exportType || '').trim().toLowerCase();
+  const rowMode = String(query.rowMode || '').trim().toLowerCase();
+  const columnMode = String(query.columnMode || '').trim().toLowerCase();
+  const resolvedRow = EXPORT_ROW_MODES.has(rowMode) ? rowMode : 'numbers';
+  const selectedColumns =
+    resolvedRow === 'msisdn' ? null : resolveSelectedColumns(query.columns, resolvedRow);
+  let resolvedCol = EXPORT_COLUMN_MODES.has(columnMode) ? columnMode : 'full';
+  if (resolvedRow === 'msisdn') {
+    resolvedCol = 'numbers';
+  } else if (selectedColumns) {
+    const allCols = availableColumnsForRowMode(resolvedRow);
+    resolvedCol = selectedColumns.length === allCols.length ? 'full' : 'custom';
+  } else if (resolvedCol === 'custom') {
+    resolvedCol = 'full';
+  }
+  return {
+    exportType: EXPORT_TYPES.has(exportType) ? exportType : fallbackType,
+    rowMode: resolvedRow,
+    columnMode: resolvedCol,
+    columns: selectedColumns,
+  };
+}
+
 function toInt(value) {
   const n = parseInt(value, 10);
   return Number.isFinite(n) && n > 0 ? n : null;
@@ -37,6 +74,7 @@ export function parseReportQuery(query = {}) {
   const view = String(query.view || '').trim();
   const page = Math.max(1, parseInt(query.page, 10) || 1);
   const limit = Math.min(200, Math.max(1, parseInt(query.limit, 10) || 50));
+  const exportOptions = parseExportOptions(query);
   return {
     campaignId: toInt(query.campaignId),
     vendorId: toInt(query.vendorId),
@@ -48,6 +86,7 @@ export function parseReportQuery(query = {}) {
     page,
     limit,
     writeFile: String(query.writeFile || '') === '1' || query.writeFile === true,
+    ...exportOptions,
   };
 }
 

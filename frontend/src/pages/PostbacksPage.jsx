@@ -29,6 +29,7 @@ import {
 import { getPostbackSummary, listPostbacks, listPostbackStatusOptions, exportPostbackDayReport, firePostback, runChecksubNow } from '../services/api/partners'
 import { listMarkets } from '../services/api/markets'
 import useStore from '../store/useStore'
+import PostbackExportModal from '../components/partners/PostbackExportModal'
 
 const PAGE_SIZE = 25
 
@@ -163,6 +164,7 @@ function PostbacksPage() {
     return getDateRangeForPreset('today', timezone)
   })
   const [exporting, setExporting] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
   const [firingId, setFiringId] = useState(null)
   const [checksubingId, setChecksubingId] = useState(null)
   const addToast = useStore((s) => s.addToast)
@@ -266,7 +268,7 @@ function PostbacksPage() {
     return `/postbacks/day-logs?${params.toString()}`
   }
 
-  const exportLogs = async () => {
+  const exportLogs = async (options = {}) => {
     if (!dateRange.from || !dateRange.to) return
     setExporting(true)
     try {
@@ -284,7 +286,12 @@ function PostbacksPage() {
         campid: campid || undefined,
         q: q || undefined,
         format: 'csv',
+        exportType: options.exportType || 'conversions',
+        rowMode: options.rowMode || 'numbers',
+        columnMode: options.columnMode || 'full',
+        columns: options.columns,
       })
+      setExportOpen(false)
       addToast(`Exported ${result.filename}`, 'success')
     } catch (err) {
       addToast(err?.message || 'Failed to export logs', 'error')
@@ -574,7 +581,7 @@ function PostbacksPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={exportLogs}
+            onClick={() => setExportOpen(true)}
             disabled={exporting || !dateRange.from || !dateRange.to}
           >
             <FileDown className={`w-4 h-4 ${exporting ? 'animate-pulse' : ''}`} />
@@ -602,7 +609,7 @@ function PostbacksPage() {
             <span className="font-medium text-gray-700"> Fire postback</span> sends vendor CPA
             without waiting for an operator callback.
             <span className="font-medium text-gray-700"> Export logs</span> downloads
-            the selected date range as CSV (and writes the same file on the server).
+            conversions for the selected date range by default. You can also export callbacks or the full activity file.
           </p>
         </div>
 
@@ -924,7 +931,7 @@ function PostbacksPage() {
               <Button
                 variant="primary"
                 size="sm"
-                onClick={exportLogs}
+                onClick={() => setExportOpen(true)}
                 disabled={exporting || !dateRange.from || !dateRange.to}
               >
                 <FileDown className={`w-4 h-4 ${exporting ? 'animate-pulse' : ''}`} />
@@ -1063,20 +1070,47 @@ function PostbacksPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="text-left text-xs text-gray-500 border-b border-gray-100 bg-gray-50/40">
-                    <th className="px-5 py-3 font-medium">Created</th>
-                    <th className="px-3 py-3 font-medium">Offer</th>
-                    <th className="px-3 py-3 font-medium">MSISDN</th>
-                    <th className="px-3 py-3 font-medium">Callback</th>
-                    <th className="px-3 py-3 font-medium">Charge Amount</th>
-                    <th className="px-3 py-3 font-medium">Charge Status</th>
-                    <th className="px-3 py-3 font-medium">30m Check</th>
-                    <th className="px-3 py-3 font-medium">Postback</th>
-                    <th className="px-3 py-3 font-medium">Vendor</th>
-                    <th className="px-3 py-3 font-medium">Click ID</th>
-                    <th className="px-3 py-3 font-medium">RCID</th>
-                    <th className="px-3 py-3 font-medium">Campid</th>
-                    <th className="px-3 py-3 font-medium text-right"> </th>
+                  <tr className="text-left text-xs text-gray-500 border-b border-gray-100 bg-gray-50/40 whitespace-nowrap">
+                    <th className="px-5 py-3 font-medium" title="When this conversion record was created">
+                      Created Time
+                    </th>
+                    <th className="px-3 py-3 font-medium" title="Campaign name and offer / internal tracking ID">
+                      Campaign / Offer
+                    </th>
+                    <th className="px-3 py-3 font-medium" title="User phone number (MSISDN)">
+                      Phone (MSISDN)
+                    </th>
+                    <th className="px-3 py-3 font-medium" title="Status returned by operator callback">
+                      Operator Callback
+                    </th>
+                    <th className="px-3 py-3 font-medium" title="Charge amount from operator callback">
+                      Charge Amount
+                    </th>
+                    <th className="px-3 py-3 font-medium" title="Charge status code from operator callback">
+                      Charge Status
+                    </th>
+                    <th className="px-3 py-3 font-medium" title="30-minute delayed subscription check status">
+                      30m Check
+                    </th>
+                    <th
+                      className="px-3 py-3 font-medium"
+                      title="Vendor postback delivery status (pending, sent, failed, skipped)"
+                    >
+                      Vendor Delivery
+                    </th>
+                    <th className="px-3 py-3 font-medium" title="Partner / vendor name and code">
+                      Vendor
+                    </th>
+                    <th className="px-3 py-3 font-medium" title="Click ID from the ad network">
+                      Vendor Click ID
+                    </th>
+                    <th className="px-3 py-3 font-medium" title="Return / reference click ID (RCID)">
+                      RCID
+                    </th>
+                    <th className="px-3 py-3 font-medium" title="External campid from vendor / network">
+                      Vendor Camp ID
+                    </th>
+                    <th className="px-3 py-3 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1243,6 +1277,14 @@ function PostbacksPage() {
           </Link>
         </p>
       </div>
+      <PostbackExportModal
+        isOpen={exportOpen}
+        onClose={() => !exporting && setExportOpen(false)}
+        onConfirm={exportLogs}
+        exporting={exporting}
+        defaultType="conversions"
+        format="csv"
+      />
     </AppShell>
   )
 }

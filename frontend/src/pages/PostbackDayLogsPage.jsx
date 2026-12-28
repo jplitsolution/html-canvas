@@ -31,6 +31,7 @@ import {
 } from '../utils/date'
 import { getPostbackDayReport, getPostbackStats, exportPostbackDayReport } from '../services/api/partners'
 import useStore from '../store/useStore'
+import PostbackExportModal from '../components/partners/PostbackExportModal'
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -502,6 +503,8 @@ function PostbackDayLogsPage() {
   const [page, setPage] = useState(() => Math.max(1, parseInt(searchParams.get('page'), 10) || 1))
   const [expanded, setExpanded] = useState(() => new Set())
   const [exporting, setExporting] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [exportFormat, setExportFormat] = useState('csv')
   const addToast = useStore((s) => s.addToast)
 
   useEffect(() => {
@@ -703,14 +706,19 @@ function PostbackDayLogsPage() {
     })
   }
 
-  const exportLogs = async (format) => {
+  const exportLogs = async (options = {}) => {
     if (!dateRange.from || !dateRange.to) return
     setExporting(true)
     try {
       const result = await exportPostbackDayReport({
         ...reportParams,
-        format,
+        format: options.format || exportFormat,
+        exportType: options.exportType || 'full',
+        rowMode: options.rowMode || 'numbers',
+        columnMode: options.columnMode || 'full',
+        columns: options.columns,
       })
+      setExportOpen(false)
       addToast(`Exported ${result.filename}`, 'success')
     } catch (err) {
       addToast(err?.message || 'Failed to export logs', 'error')
@@ -764,7 +772,10 @@ function PostbackDayLogsPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => exportLogs('csv')}
+            onClick={() => {
+              setExportFormat('csv')
+              setExportOpen(true)
+            }}
             disabled={exporting || loading}
           >
             <FileDown className={`w-4 h-4 ${exporting ? 'animate-pulse' : ''}`} />
@@ -773,7 +784,10 @@ function PostbackDayLogsPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => exportLogs('txt')}
+            onClick={() => {
+              setExportFormat('txt')
+              setExportOpen(true)
+            }}
             disabled={exporting || loading}
           >
             <FileText className="w-4 h-4" />
@@ -909,7 +923,10 @@ function PostbackDayLogsPage() {
             <Button
               variant="primary"
               size="sm"
-              onClick={() => exportLogs('csv')}
+              onClick={() => {
+                setExportFormat('csv')
+                setExportOpen(true)
+              }}
               disabled={exporting || loading || !dateRange.from || !dateRange.to}
             >
               <FileDown className={`w-4 h-4 ${exporting ? 'animate-pulse' : ''}`} />
@@ -918,7 +935,10 @@ function PostbackDayLogsPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => exportLogs('txt')}
+              onClick={() => {
+                setExportFormat('txt')
+                setExportOpen(true)
+              }}
               disabled={exporting || loading || !dateRange.from || !dateRange.to}
             >
               <FileText className="w-4 h-4" />
@@ -1191,6 +1211,14 @@ function PostbackDayLogsPage() {
           </p>
         ) : null}
       </div>
+      <PostbackExportModal
+        isOpen={exportOpen}
+        onClose={() => !exporting && setExportOpen(false)}
+        onConfirm={exportLogs}
+        exporting={exporting}
+        defaultType="full"
+        format={exportFormat}
+      />
     </AppShell>
   )
 }

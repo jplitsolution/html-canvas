@@ -2,7 +2,8 @@ import { asyncHandler } from '../../common/middleware/asyncHandler.js';
 import { partnersService } from './partners.service.js';
 import { postbackService } from './postback.service.js';
 import { writeDayReportFile } from './helpers/postback-day-report-file.js';
-import { formatDayReportCsv } from './helpers/postback-day-report.js';
+import { formatExportCsv } from './helpers/postback-export.js';
+import { parseReportQuery } from './helpers/report-filters.js';
 import { dailyStatsService } from '../analytics/daily-stats.service.js';
 import { runDelayedChecksubNow } from '../flow/delayed-checksub.worker.js';
 
@@ -93,7 +94,12 @@ export const partnersController = {
     }
 
     const data = await postbackService.getDayReport(req.user.id, req.query || {});
-    const range = { from: data.from || data.date, to: data.to || data.date };
+    const exportOpts = parseReportQuery(req.query || {});
+    const range = {
+      from: data.from || data.date,
+      to: data.to || data.date,
+      exportType: exportOpts.exportType,
+    };
     const writeFile =
       format !== 'json' ||
       String(req.query.writeFile || '') === '1';
@@ -104,7 +110,7 @@ export const partnersController = {
       try {
         file = await writeDayReportFile(data.text, range);
         if (format === 'json') {
-          const csv = formatDayReportCsv(data, data.timezone);
+          const csv = formatExportCsv(data, exportOpts, data.timezone);
           csvFile = await writeDayReportFile(csv, range, undefined, 'csv');
         }
       } catch (err) {
@@ -113,7 +119,7 @@ export const partnersController = {
     }
 
     if (format === 'txt' || format === 'text') {
-      const name = file?.filename || `postback-logs-${range.from}.txt`;
+      const name = file?.filename || `postback-${exportOpts.exportType}-${range.from}.txt`;
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
       return res.send(data.text || '');

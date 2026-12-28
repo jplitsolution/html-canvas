@@ -146,6 +146,10 @@ function reportQuery({
   limit,
   writeFile,
   format,
+  exportType,
+  rowMode,
+  columnMode,
+  columns,
 } = {}) {
   const params = new URLSearchParams()
   if (date) params.set('date', date)
@@ -173,6 +177,11 @@ function reportQuery({
   if (limit) params.set('limit', String(limit))
   if (writeFile) params.set('writeFile', '1')
   if (format) params.set('format', format)
+  if (exportType) params.set('exportType', exportType)
+  if (rowMode) params.set('rowMode', rowMode)
+  if (columnMode) params.set('columnMode', columnMode)
+  const columnsValue = Array.isArray(columns) ? columns.filter(Boolean).join(',') : columns
+  if (columnsValue) params.set('columns', columnsValue)
   return params
 }
 

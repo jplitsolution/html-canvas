@@ -14,13 +14,17 @@ function ymd(value) {
   return match ? match[1] : '';
 }
 
-export function dayReportFilename(from, to, ext = 'txt') {
+export function dayReportFilename(from, to, ext = 'txt', exportType = '') {
   const start = ymd(from);
   const end = ymd(to);
   const safeExt = ext === 'csv' ? 'csv' : 'txt';
-  if (!start && !end) return `postback-logs-unknown.${safeExt}`;
-  if (!end || end === start) return `postback-logs-${start || end}.${safeExt}`;
-  return `postback-logs-${start}-to-${end}.${safeExt}`;
+  const type = String(exportType || '').trim().toLowerCase();
+  const prefix = ['conversions', 'callbacks', 'full'].includes(type)
+    ? `postback-${type}`
+    : 'postback-logs';
+  if (!start && !end) return `${prefix}-unknown.${safeExt}`;
+  if (!end || end === start) return `${prefix}-${start || end}.${safeExt}`;
+  return `${prefix}-${start}-to-${end}.${safeExt}`;
 }
 
 export function hitLogFilename(dateYmd) {
@@ -37,9 +41,10 @@ export function resolvePostbackLogsDir() {
 export async function writeDayReportFile(text, range, dirOverride, ext = 'txt') {
   const from = typeof range === 'string' ? range : range?.from;
   const to = typeof range === 'string' ? range : range?.to;
+  const exportType = typeof range === 'object' ? range?.exportType : '';
   const dir = dirOverride || resolvePostbackLogsDir();
   await mkdir(dir, { recursive: true });
-  const filename = dayReportFilename(from, to, ext);
+  const filename = dayReportFilename(from, to, ext, exportType);
   const absolutePath = join(dir, filename);
   const body = String(text || '');
   await writeFile(absolutePath, body, 'utf8');
