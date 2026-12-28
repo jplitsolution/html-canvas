@@ -293,6 +293,41 @@ export function buildNumberStory({
     [...billingLogs, ...callbackEvents],
     (item) => ts(item.createdAt),
   );
+  const latestBillingLog = pickLatest(billingLogs, (item) => ts(item.createdAt));
+  const latestBillingBody =
+    parseLogJson(latestBilling?.requestBody || latestBilling?.metadata) || {};
+  const latestBillingLogBody = parseLogJson(latestBillingLog?.requestBody) || {};
+  const billingQuery = latestBillingLogBody.query || latestBillingBody.query || {};
+  const firstNonEmpty = (...values) => {
+    for (const v of values) {
+      if (v != null && String(v).trim() !== '') return v;
+    }
+    return null;
+  };
+  const operatorStatus = firstNonEmpty(
+    postback?.operatorStatus,
+    latestBillingBody.operatorStatus,
+    latestBillingBody.receivedStatus,
+    latestBillingBody.status,
+    latestBillingLogBody.operatorStatus,
+    latestBillingLogBody.receivedStatus,
+    latestBillingLogBody.status,
+    billingQuery.status,
+  );
+  const chargeAmount = firstNonEmpty(
+    postback?.chargeAmount,
+    latestBillingBody.chargeAmount,
+    latestBillingLogBody.chargeAmount,
+    billingQuery.chargeAmount,
+    billingQuery.charge_amount,
+  );
+  const chargeStatus = firstNonEmpty(
+    postback?.chargeStatus,
+    latestBillingBody.chargeStatus,
+    latestBillingLogBody.chargeStatus,
+    billingQuery.chargeStatus,
+    billingQuery.charge_status,
+  );
   const latestVendorLog = pickLatest(vendorLogs, (item) => ts(item.createdAt));
 
   const vendorFired =
@@ -438,11 +473,16 @@ export function buildNumberStory({
     queuedAt: postback?.createdAt || pendingEvents[0]?.createdAt || null,
     status: status || null,
     billingReceived,
+    operatorStatus: operatorStatus != null ? String(operatorStatus) : null,
     billingReceivedAt:
       latestBilling?.createdAt ||
       (billingFromStatus ? postback?.sentAt || postback?.updatedAt : null) ||
       null,
     billingHttp: latestBilling?.responseStatus ?? null,
+    chargeAmount: chargeAmount != null ? String(chargeAmount) : null,
+    chargeStatus: chargeStatus != null ? String(chargeStatus) : null,
+    delayedChecksubStatus: postback?.delayedChecksubStatus || null,
+    delayedChecksubOutcome: postback?.delayedChecksubOutcome || null,
     vendorFired,
     vendorFireStatus,
     vendorFiredAt:
@@ -678,13 +718,28 @@ function csvCell(value) {
   return str;
 }
 
+export function formatDelayedChecksubValue(status, outcome) {
+  const rawOutcome = String(outcome || '').trim();
+  const out = rawOutcome.toUpperCase();
+  const st = String(status || '').trim().toLowerCase();
+  if (out === 'PENDING' && st === 'pending') return 'pending';
+  if (rawOutcome) return rawOutcome;
+  if (st === 'pending') return 'pending';
+  if (st === 'failed') return 'failed';
+  return status ? String(status).trim() : '';
+}
+
 export const DAY_REPORT_CSV_HEADERS = [
   'msisdn',
   'queued',
   'queued_at',
   'status',
   'billing_received',
+  'operator_status',
   'billing_received_at',
+  'charge_amount',
+  'charge_status',
+  'delayed_checksub',
   'vendor_fired',
   'vendor_fire_status',
   'vendor_fired_at',
@@ -714,7 +769,11 @@ export function formatDayReportCsvRow(n, timezone) {
     formatInZone(n.queuedAt, tz),
     n.status || '',
     n.billingReceived ? 'YES' : 'NO',
+    n.operatorStatus || '',
     formatInZone(n.billingReceivedAt, tz),
+    n.chargeAmount ?? '',
+    n.chargeStatus ?? '',
+    formatDelayedChecksubValue(n.delayedChecksubStatus, n.delayedChecksubOutcome),
     n.vendorFired ? 'YES' : 'NO',
     n.vendorFireStatus || '',
     formatInZone(n.vendorFiredAt, tz),

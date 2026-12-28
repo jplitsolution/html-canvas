@@ -4,6 +4,7 @@ import {
   digitsMsisdn,
   formatDayReportCsvRow,
   formatDayReportText,
+  formatDelayedChecksubValue,
   formatHitLogLine,
   formatInZone,
 } from './postback-day-report.js';
@@ -38,13 +39,67 @@ export const HIT_CSV_HEADERS = [
 
 export const HIT_COMPACT_CSV_HEADERS = ['at', 'call_type', 'status', 'msisdn'];
 
+export const NUMBER_CSV_COLUMN_LABELS = {
+  msisdn: 'Phone Number (MSISDN)',
+  queued: 'Conversion Created?',
+  queued_at: 'Conversion Created Time',
+  status: 'Conversion Status',
+  billing_received: 'Operator Callback Received?',
+  operator_status: 'Operator Callback Status',
+  billing_received_at: 'Operator Callback Time',
+  charge_amount: 'Charge Amount',
+  charge_status: 'Charge Status',
+  delayed_checksub: '30m Check',
+  vendor_fired: 'Sent to Vendor?',
+  vendor_fire_status: 'Vendor Delivery Status',
+  vendor_fired_at: 'Sent to Vendor Time',
+  vendor_http: 'Vendor HTTP Code',
+  vendor_name: 'Vendor Name',
+  vendor_code: 'Vendor Code',
+  vendor: 'Vendor Name',
+  campaign: 'Campaign Name',
+  click_id: 'Vendor Click ID',
+  rcid: 'Reference ID (RCID)',
+  campid: 'Vendor Campaign ID',
+  tracking_campid: 'Internal Campaign ID',
+  visit_id: 'Visit ID',
+  postback_id: 'Conversion ID',
+  outcome: 'Final Result',
+  verdict: 'Result Explanation',
+  cg_url: 'Fail Redirect URL (CG)',
+  he_error: 'Number Detection Error',
+  msisdn_received: 'Phone Number Found?',
+  unmatched: 'Unmatched Callback?',
+};
+
+export const HIT_CSV_COLUMN_LABELS = {
+  at: 'Event Time',
+  call_type: 'Event Type',
+  status: 'Event Status',
+  ok: 'Succeeded?',
+  msisdn: 'Phone Number (MSISDN)',
+  campaign_id: 'Campaign ID',
+  click_id: 'Vendor Click ID',
+  rcid: 'Reference ID (RCID)',
+  visit_id: 'Visit ID',
+  http: 'HTTP Code',
+  url: 'Request URL',
+  reason: 'Reason / Note',
+  unmatched: 'Unmatched Callback?',
+};
+
 const NUMBER_CSV_COLUMN_GETTERS = {
   msisdn: (n) => n.msisdn,
   queued: (n) => (n.queued ? 'YES' : 'NO'),
   queued_at: (n, tz) => formatInZone(n.queuedAt, tz),
   status: (n) => n.status || '',
   billing_received: (n) => (n.billingReceived ? 'YES' : 'NO'),
+  operator_status: (n) => n.operatorStatus || '',
   billing_received_at: (n, tz) => formatInZone(n.billingReceivedAt, tz),
+  charge_amount: (n) => n.chargeAmount ?? '',
+  charge_status: (n) => n.chargeStatus ?? '',
+  delayed_checksub: (n) =>
+    formatDelayedChecksubValue(n.delayedChecksubStatus, n.delayedChecksubOutcome),
   vendor_fired: (n) => (n.vendorFired ? 'YES' : 'NO'),
   vendor_fire_status: (n) => n.vendorFireStatus || '',
   vendor_fired_at: (n, tz) => formatInZone(n.vendorFiredAt, tz),
@@ -130,6 +185,19 @@ export function csvHeadersForExport(options = {}) {
   }
   if (options.columnMode === 'compact') return COMPACT_CSV_HEADERS;
   return DAY_REPORT_CSV_HEADERS;
+}
+
+export function csvColumnLabel(col, rowMode = 'numbers') {
+  if (rowMode === 'hits') return HIT_CSV_COLUMN_LABELS[col] || col;
+  return NUMBER_CSV_COLUMN_LABELS[col] || col;
+}
+
+export function csvHeaderLabelsForExport(options = {}) {
+  return csvHeadersForExport(options).map((col) => csvColumnLabel(col, options.rowMode));
+}
+
+export function formatCsvHeaderRow(options = {}) {
+  return csvHeaderLabelsForExport(options).map(csvCell).join(',');
 }
 
 export function formatCompactCsvRow(n, timezone) {
@@ -225,8 +293,7 @@ export function filterHitsForExport(hits = [], exportType, numbers = []) {
 
 export function formatExportCsv(report, options = {}, timezone) {
   const tz = normalizeTimezone(timezone || report.timezone || DEFAULT_TIMEZONE);
-  const headers = csvHeadersForExport(options);
-  const rows = [headers.join(',')];
+  const rows = [formatCsvHeaderRow(options)];
   if (options.rowMode === 'hits') {
     const hits = report.hits || [];
     if (numbersOnlyExport(options)) {
@@ -306,7 +373,9 @@ export function formatExportText(report, options = {}, timezone) {
 
   const lines = [];
   const bar = '='.repeat(80);
-  const columnsSummary = selectedColumns ? selectedColumns.join(',') : options.columnMode || 'full';
+  const columnsSummary = selectedColumns
+    ? selectedColumns.map((col) => csvColumnLabel(col, options.rowMode)).join(', ')
+    : options.columnMode || 'full';
   lines.push(bar);
   lines.push('WAP MANAGER — POSTBACK EXPORT');
   lines.push(`Date: ${report.date || ''}   timezone: ${tz}`);
@@ -336,7 +405,10 @@ export function formatExportText(report, options = {}, timezone) {
       if (selectedColumns) {
         lines.push(
           selectedColumns
-            .map((col) => `${col}=${textValue(HIT_CSV_COLUMN_GETTERS[col](hit, tz))}`)
+            .map(
+              (col) =>
+                `${csvColumnLabel(col, 'hits')}=${textValue(HIT_CSV_COLUMN_GETTERS[col](hit, tz))}`,
+            )
             .join('  '),
         );
       } else {
@@ -354,7 +426,10 @@ export function formatExportText(report, options = {}, timezone) {
     if (selectedColumns) {
       lines.push(
         selectedColumns
-          .map((col) => `${col}=${textValue(NUMBER_CSV_COLUMN_GETTERS[col](n, tz))}`)
+          .map(
+            (col) =>
+              `${csvColumnLabel(col, 'numbers')}=${textValue(NUMBER_CSV_COLUMN_GETTERS[col](n, tz))}`,
+          )
           .join('  '),
       );
     } else if (options.columnMode === 'compact') {

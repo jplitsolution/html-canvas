@@ -9,6 +9,7 @@ import {
   HIT_COMPACT_CSV_HEADERS,
   HIT_CSV_HEADERS,
   NUMBERS_CSV_HEADERS,
+  csvHeaderLabelsForExport,
   csvHeadersForExport,
   filterHitsForExport,
   filterNumbersForExport,
@@ -16,7 +17,11 @@ import {
   formatExportText,
   timestampInRange,
 } from '../src/modules/partners/helpers/postback-export.js';
-import { DAY_REPORT_CSV_HEADERS } from '../src/modules/partners/helpers/postback-day-report.js';
+import {
+  DAY_REPORT_CSV_HEADERS,
+  buildNumberStory,
+  formatDelayedChecksubValue,
+} from '../src/modules/partners/helpers/postback-day-report.js';
 import { dayReportFilename } from '../src/modules/partners/helpers/postback-day-report-file.js';
 
 const FROM = new Date('2026-12-27T00:00:00+05:30');
@@ -204,7 +209,7 @@ test('hits CSV row shape and compact headers', () => {
     'Asia/Kolkata',
   );
   const lines = csv.replace(/^\uFEFF/, '').trim().split('\n');
-  assert.equal(lines[0], HIT_CSV_HEADERS.join(','));
+  assert.equal(lines[0], csvHeaderLabelsForExport({ rowMode: 'hits', columnMode: 'full' }).join(','));
   assert.equal(lines.length, 2);
   assert.match(lines[1], /billing_callback/);
   assert.match(lines[1], /9647700009980/);
@@ -220,7 +225,7 @@ test('numbers-only file has one column and unique MSISDNs', () => {
     'Asia/Kolkata',
   );
   const lines = csv.replace(/^\uFEFF/, '').trim().split('\n');
-  assert.equal(lines[0], 'msisdn');
+  assert.equal(lines[0], 'Phone Number (MSISDN)');
   assert.deepEqual(lines.slice(1), ['9647700000001', '9647700009980']);
 });
 
@@ -231,7 +236,10 @@ test('compact CSV writes only compact headers', () => {
     'Asia/Kolkata',
   );
   const header = csv.replace(/^\uFEFF/, '').split('\n')[0];
-  assert.equal(header, COMPACT_CSV_HEADERS.join(','));
+  assert.equal(
+    header,
+    csvHeaderLabelsForExport({ rowMode: 'numbers', columnMode: 'compact' }).join(','),
+  );
 });
 
 test('TXT numbers-only export lists MSISDNs', () => {
@@ -281,7 +289,10 @@ test('custom columns selection filters, deduplicates, and canonicalizes headers 
     'Asia/Kolkata',
   );
   const lines = csv.replace(/^\uFEFF/, '').trim().split('\n');
-  assert.deepEqual(lines, ['msisdn,status,campaign', '9647700000001,sent,IQ Offer']);
+  assert.deepEqual(lines, [
+    'Phone Number (MSISDN),Conversion Status,Campaign Name',
+    '9647700000001,sent,IQ Offer',
+  ]);
 
   const singleCol = parseExportOptions({
     format: 'csv',
@@ -295,7 +306,7 @@ test('custom columns selection filters, deduplicates, and canonicalizes headers 
     'Asia/Kolkata',
   );
   assert.deepEqual(singleCsv.replace(/^\uFEFF/, '').trim().split('\n'), [
-    'msisdn',
+    'Phone Number (MSISDN)',
     '9647700000001',
     '9647700000001',
   ]);
@@ -310,6 +321,11 @@ test('custom columns work for hits CSV and TXT exports (preserving 0 values)', (
   assert.equal(hitParsed.columnMode, 'custom');
   assert.deepEqual(hitParsed.columns, ['msisdn', 'http', 'reason']);
   assert.deepEqual(csvHeadersForExport(hitParsed), ['msisdn', 'http', 'reason']);
+  assert.deepEqual(csvHeaderLabelsForExport(hitParsed), [
+    'Phone Number (MSISDN)',
+    'HTTP Code',
+    'Reason / Note',
+  ]);
 
   const hitCsv = formatExportCsv(
     { hits: [{ ...decemberHit, http: 0 }], timezone: 'Asia/Kolkata' },
@@ -317,7 +333,7 @@ test('custom columns work for hits CSV and TXT exports (preserving 0 values)', (
     'Asia/Kolkata',
   );
   assert.deepEqual(hitCsv.replace(/^\uFEFF/, '').trim().split('\n'), [
-    'msisdn,http,reason',
+    'Phone Number (MSISDN),HTTP Code,Reason / Note',
     '9647700009980,0,PARKING',
   ]);
 
@@ -331,8 +347,11 @@ test('custom columns work for hits CSV and TXT exports (preserving 0 values)', (
     hitParsed,
     'Asia/Kolkata',
   );
-  assert.match(hitTxt, /columns: msisdn,http,reason/);
-  assert.match(hitTxt, /msisdn=9647700009980\s+http=0\s+reason=PARKING/);
+  assert.match(hitTxt, /columns: Phone Number \(MSISDN\), HTTP Code, Reason \/ Note/);
+  assert.match(
+    hitTxt,
+    /Phone Number \(MSISDN\)=9647700009980\s+HTTP Code=0\s+Reason \/ Note=PARKING/,
+  );
 
   const numTxt = formatExportText(
     {
@@ -349,6 +368,63 @@ test('custom columns work for hits CSV and TXT exports (preserving 0 values)', (
     },
     'Asia/Kolkata',
   );
-  assert.match(numTxt, /columns: msisdn,vendor_http,vendor_name/);
-  assert.match(numTxt, /msisdn=9647700000001\s+vendor_http=0\s+vendor_name=Vendor A/);
+  assert.match(numTxt, /columns: Phone Number \(MSISDN\), Vendor HTTP Code, Vendor Name/);
+  assert.match(
+    numTxt,
+    /Phone Number \(MSISDN\)=9647700000001\s+Vendor HTTP Code=0\s+Vendor Name=Vendor A/,
+  );
+});
+
+test('operator status, charge amount/status, and 30m check export from postback and fallback logs', () => {
+  const storyFromPostback = buildNumberStory({
+    msisdn: '9647700001234',
+    postback: {
+      id: 99,
+      msisdn: '9647700001234',
+      status: 'sent',
+      operatorStatus: 'active',
+      chargeAmount: '1.50',
+      chargeStatus: '0',
+      delayedChecksubStatus: 'completed',
+      delayedChecksubOutcome: 'ACTIVE',
+      createdAt: '2026-12-28T10:00:00+05:30',
+    },
+    includeTimeline: false,
+  });
+  const csv = formatExportCsv(
+    { numbers: [storyFromPostback], timezone: 'Asia/Kolkata' },
+    {
+      rowMode: 'numbers',
+      columns: ['msisdn', 'operator_status', 'charge_amount', 'charge_status', 'delayed_checksub'],
+    },
+    'Asia/Kolkata',
+  );
+  assert.deepEqual(csv.replace(/^\uFEFF/, '').trim().split('\n'), [
+    'Phone Number (MSISDN),Operator Callback Status,Charge Amount,Charge Status,30m Check',
+    '9647700001234,active,1.50,0,ACTIVE',
+  ]);
+
+  const storyFromLog = buildNumberStory({
+    msisdn: '9647700005678',
+    logs: [
+      {
+        callType: 'billing_callback',
+        createdAt: '2026-12-28T10:15:00+05:30',
+        success: true,
+        requestBody: JSON.stringify({
+          operatorStatus: 'parking_period',
+          query: { status: 'parking_period', charge_amount: '0', charge_status: '-1' },
+        }),
+      },
+    ],
+    includeTimeline: false,
+  });
+  assert.equal(storyFromLog.operatorStatus, 'parking_period');
+  assert.equal(storyFromLog.chargeAmount, '0');
+  assert.equal(storyFromLog.chargeStatus, '-1');
+  assert.equal(formatDelayedChecksubValue('pending', 'PENDING'), 'pending');
+  assert.equal(formatDelayedChecksubValue('completed', 'PENDING'), 'PENDING');
+  assert.equal(formatDelayedChecksubValue('completed', 'PARKING'), 'PARKING');
+  assert.equal(formatDelayedChecksubValue('failed', null), 'failed');
+  assert.equal(formatDelayedChecksubValue(null, null), '');
 });

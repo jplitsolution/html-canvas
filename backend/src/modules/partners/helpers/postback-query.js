@@ -39,9 +39,9 @@ import {
 } from './postback-day-report.js';
 import { dayReportFilename } from './postback-day-report-file.js';
 import {
-  csvHeadersForExport,
   filterHitsForExport,
   filterNumbersForExport,
+  formatCsvHeaderRow,
   formatExportText,
   formatHitCsvRow,
   formatNumberCsvRow,
@@ -1359,7 +1359,7 @@ export function createPostbackQuery(deps) {
     const { from, to } = resolveRangeBounds({ from: startYmd, to: endYmd, timezone });
     const exportOpts = parseReportQuery({ ...query, format: query.format || 'csv' });
     const filename = dayReportFilename(startYmd, endYmd, 'csv', exportOpts.exportType);
-    const csvHeaders = csvHeadersForExport(exportOpts);
+    const csvHeaderRow = formatCsvHeaderRow(exportOpts);
     const exportedMsisdns = new Set();
 
     const csvLineForStory = (story) => {
@@ -1400,7 +1400,7 @@ export function createPostbackQuery(deps) {
       res.setHeader('Cache-Control', 'no-cache');
       res.setHeader('X-Accel-Buffering', 'no');
       res.flushHeaders?.();
-      await writeChunk(`\uFEFF${csvHeaders.join(',')}\n`);
+      await writeChunk(`\uFEFF${csvHeaderRow}\n`);
 
       const { campaignIds, vendorIds, campaigns, vendors } = await resolveUserScope(userId);
       if (!campaignIds.length && !vendorIds.length) {
@@ -1487,11 +1487,16 @@ export function createPostbackQuery(deps) {
             'p.rcid',
             'p.offerCode',
             'p.status',
+            'p.operatorStatus',
+            'p.chargeAmount',
+            'p.chargeStatus',
             'p.httpStatus',
             'p.errorMessage',
             'p.sentAt',
             'p.createdAt',
             'p.updatedAt',
+            'p.delayedChecksubStatus',
+            'p.delayedChecksubOutcome',
           ])
           .where('p.createdAt BETWEEN :from AND :to', { from, to });
 
@@ -1815,6 +1820,8 @@ export function createPostbackQuery(deps) {
                   'createdAt',
                   'updatedAt',
                   'operatorStatus',
+                  'chargeAmount',
+                  'chargeStatus',
                   'delayedChecksubStatus',
                   'delayedChecksubOutcome',
                 ],

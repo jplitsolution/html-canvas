@@ -21,9 +21,21 @@ const TYPE_OPTIONS = [
 ]
 
 const ROW_OPTIONS = [
-  { id: 'numbers', label: 'One row per number' },
-  { id: 'hits', label: 'One row per callback / fire' },
-  { id: 'msisdn', label: 'MSISDN list only' },
+  {
+    id: 'numbers',
+    label: 'One row per phone number',
+    hint: 'Shows each phone number once with its latest status.',
+  },
+  {
+    id: 'hits',
+    label: 'One row per callback / vendor event',
+    hint: 'Shows every operator callback and vendor call as its own row.',
+  },
+  {
+    id: 'msisdn',
+    label: 'Phone numbers only',
+    hint: 'Exports unique phone numbers in a single column.',
+  },
 ]
 
 const NUMBER_COLUMNS = [
@@ -37,9 +49,29 @@ const NUMBER_COLUMNS = [
     hint: 'YES/NO — callback arrived from operator',
   },
   {
+    id: 'operator_status',
+    label: 'Operator Callback Status',
+    hint: 'Status from operator (e.g. active, PARKING, grace)',
+  },
+  {
     id: 'billing_received_at',
     label: 'Operator Callback Time',
     hint: 'When latest callback arrived',
+  },
+  {
+    id: 'charge_amount',
+    label: 'Charge Amount',
+    hint: 'Charge amount from operator callback',
+  },
+  {
+    id: 'charge_status',
+    label: 'Charge Status',
+    hint: 'Charge status code from operator callback',
+  },
+  {
+    id: 'delayed_checksub',
+    label: '30m Check',
+    hint: '30-minute subscription check result',
   },
   { id: 'vendor_fired', label: 'Sent to Vendor?', hint: 'YES/NO — vendor call attempted' },
   {
@@ -84,7 +116,15 @@ const NUMBER_COLUMN_GROUPS = [
   { label: 'Conversion / Queue', ids: ['postback_id', 'queued', 'queued_at', 'status'] },
   {
     label: 'Operator Callback',
-    ids: ['billing_received', 'billing_received_at', 'unmatched'],
+    ids: [
+      'billing_received',
+      'operator_status',
+      'billing_received_at',
+      'charge_amount',
+      'charge_status',
+      'delayed_checksub',
+      'unmatched',
+    ],
   },
   {
     label: 'Sent to Vendor',
