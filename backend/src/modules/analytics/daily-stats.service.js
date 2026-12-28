@@ -237,56 +237,23 @@ export const createDailyStatsService = () => {
       bumpMetric(map, row.campaignId, row.vendorId, 'billingReceived', n(row.cnt));
     }
 
-    try {
-      const statusExpr =
-        `LOWER(COALESCE(NULLIF((regexp_match(l.request_body, '"status"[[:space:]]*:[[:space:]]*"([^"]+)"'))[1], ''), 'unknown'))`;
-      const statusRows = await getApiCallLogRepo()
-        .createQueryBuilder('l')
-        .leftJoin(Visit, 'v', 'v.id = l.visitId')
-        .select('COALESCE(l.campaignId, v.campaignId)', 'campaignId')
-        .addSelect('v.vendorId', 'vendorId')
-        .addSelect(statusExpr, 'operatorStatus')
-        .addSelect('COUNT(*)', 'cnt')
-        .where('l.createdAt BETWEEN :from AND :to', { from, to })
-        .andWhere('l.callType = :billing', { billing: ApiCallType.BILLING_CALLBACK })
-        .groupBy('l.campaignId')
-        .addGroupBy('v.campaignId')
-        .addGroupBy('v.vendorId')
-        .addGroupBy(statusExpr)
-        .getRawMany();
-      for (const row of statusRows) {
-        bumpOperatorStatus(
-          map,
-          row.campaignId,
-          row.vendorId,
-          row.operatorStatus || 'unknown',
-          n(row.cnt),
-        );
-      }
-    } catch (err) {
-      console.warn(`daily_stats operator status rollup (logs): ${err?.message || err}`);
-      const fallbackRows = await getPostbackRepo()
-        .createQueryBuilder('p')
-        .select('p.campaignId', 'campaignId')
-        .addSelect('p.vendorId', 'vendorId')
-        .addSelect('LOWER(p.operatorStatus)', 'operatorStatus')
-        .addSelect('COUNT(*)', 'cnt')
-        .where('p.updatedAt BETWEEN :from AND :to', { from, to })
-        .andWhere('p.operatorStatus IS NOT NULL')
-        .andWhere("p.operatorStatus <> ''")
-        .groupBy('p.campaignId')
-        .addGroupBy('p.vendorId')
-        .addGroupBy('LOWER(p.operatorStatus)')
-        .getRawMany();
-      for (const row of fallbackRows) {
-        bumpOperatorStatus(
-          map,
-          row.campaignId,
-          row.vendorId,
-          row.operatorStatus || 'unknown',
-          n(row.cnt),
-        );
-      }
+    const operatorStatusRows = await getPostbackRepo()
+      .createQueryBuilder('p')
+      .select('p.campaignId', 'campaignId')
+      .addSelect('p.vendorId', 'vendorId')
+      .addSelect('LOWER(p.operatorStatus)', 'operatorStatus')
+      .addSelect('COUNT(*)', 'cnt')
+      .where('p.createdAt BETWEEN :from AND :to', { from, to })
+      .andWhere('p.operatorStatus IS NOT NULL')
+      .andWhere("p.operatorStatus <> ''")
+      .groupBy('p.campaignId')
+      .addGroupBy('p.vendorId')
+      .addGroupBy('LOWER(p.operatorStatus)')
+      .getRawMany();
+    for (const row of operatorStatusRows) {
+      const statusKey = String(row.operatorStatus || '').trim().toLowerCase();
+      if (!statusKey) continue;
+      bumpOperatorStatus(map, row.campaignId, row.vendorId, statusKey, n(row.cnt));
     }
 
     if (!persist) return { date, timezone: tz, map };

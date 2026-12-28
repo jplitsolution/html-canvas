@@ -683,8 +683,8 @@ function PostbacksPage() {
               ))}
             </div>
             <p className="mt-2 text-[11px] text-gray-400">
-              {summary.callbacksReceived || 0} callbacks in range · vendor fire is separate
-              (pending / sent / failed above)
+              {summary.callbacksReceived || 0} postbacks with operator status · vendor fire is
+              separate (pending / sent / failed above)
             </p>
           </div>
         ) : null}
