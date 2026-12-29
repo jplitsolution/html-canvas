@@ -29,9 +29,12 @@ export default () => ({
     database: process.env.DB_DATABASE || 'templatecraft',
   },
   jwt: {
-    secret: process.env.JWT_SECRET || 'fallback_secret_key',
+    secret: String(process.env.JWT_SECRET || '').trim(),
     expiresIn: process.env.JWT_EXPIRATION || '24h',
   },
+  enableTestApis:
+    String(process.env.ENABLE_TEST_APIS || '').toLowerCase() === 'true' ||
+    (process.env.NODE_ENV || 'development') !== 'production',
   // Single dashboard admin (email match). Everyone else is a normal user.
   adminEmail: String(process.env.ADMIN_EMAIL || '')
     .trim()

@@ -1,6 +1,7 @@
 import { memo, useEffect, useState, useMemo } from 'react'
 import Button from '../ui/Button'
 import useStore from '../../store/useStore'
+import { useCampaignsQuery } from '../../hooks/queries/useCampaignQueries'
 import { isApiExposeCampaign } from './verificationModes'
 import {
   getEligibleFallbackCampaigns,
@@ -27,8 +28,7 @@ function FlowCampaignSettings({ campaignId }) {
   const [funnelLayoutDraft, setFunnelLayoutDraft] = useState('classic')
   const [savingFunnelLayout, setSavingFunnelLayout] = useState(false)
 
-  const campaigns = useStore((s) => s.campaigns)
-  const fetchCampaigns = useStore((s) => s.fetchCampaigns)
+  const { data: campaigns = [] } = useCampaignsQuery()
 
   const [cappingEnabledDraft, setCappingEnabledDraft] = useState(false)
   const [cappingMetricDraft, setCappingMetricDraft] = useState('conversions')
@@ -37,10 +37,6 @@ function FlowCampaignSettings({ campaignId }) {
   const [fallbackCampaignIdDraft, setFallbackCampaignIdDraft] = useState('')
   const [cappingIntervalDraft, setCappingIntervalDraft] = useState('daily')
   const [savingCapping, setSavingCapping] = useState(false)
-
-  useEffect(() => {
-    fetchCampaigns()
-  }, [fetchCampaigns])
 
   useEffect(() => {
     if (!campaign || String(campaign.id) !== String(campaignId)) return
@@ -79,6 +75,19 @@ function FlowCampaignSettings({ campaignId }) {
     campaign?.fallbackCampaignId,
     campaign?.cappingInterval,
   ])
+
+  const eligibleFallbackCampaigns = useMemo(() => {
+    return getEligibleFallbackCampaigns(campaign, campaigns)
+  }, [campaign, campaigns])
+
+  const selectedTargetCampaign = useMemo(() => {
+    if (!fallbackCampaignIdDraft || !campaigns) return null
+    return campaigns.find((c) => String(c.id) === String(fallbackCampaignIdDraft)) || null
+  }, [fallbackCampaignIdDraft, campaigns])
+
+  const { mappedCount, totalAssigned, unmappedCount } = useMemo(() => {
+    return calculateVendorCoverage(campaign, selectedTargetCampaign)
+  }, [campaign, selectedTargetCampaign])
 
   if (!campaign || String(campaign.id) !== String(campaignId)) return null
 
@@ -152,19 +161,6 @@ function FlowCampaignSettings({ campaignId }) {
   }
 
   const isCurrentApiExpose = isApiExposeCampaign(campaign)
-
-  const eligibleFallbackCampaigns = useMemo(() => {
-    return getEligibleFallbackCampaigns(campaign, campaigns)
-  }, [campaign, campaigns])
-
-  const selectedTargetCampaign = useMemo(() => {
-    if (!fallbackCampaignIdDraft || !campaigns) return null
-    return campaigns.find((c) => String(c.id) === String(fallbackCampaignIdDraft)) || null
-  }, [fallbackCampaignIdDraft, campaigns])
-
-  const { mappedCount, totalAssigned, unmappedCount } = useMemo(() => {
-    return calculateVendorCoverage(campaign, selectedTargetCampaign)
-  }, [campaign, selectedTargetCampaign])
 
   const hasCappingChanges =
     cappingEnabledDraft !== Boolean(campaign.cappingEnabled) ||

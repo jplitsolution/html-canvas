@@ -8,6 +8,7 @@ export function createUiSlice(set, get) {
     error: null,
     toasts: [],
     srAnnouncement: '',
+    safeMode: false,
 
     setPreviewMode: (mode) => set({ previewMode: mode }),
     setDateFormat: (format) => set({ dateFormat: format }),
@@ -27,5 +28,7 @@ export function createUiSlice(set, get) {
       set({ srAnnouncement: '' })
       requestAnimationFrame(() => set({ srAnnouncement: message }))
     },
+
+    setSafeMode: (enabled) => set({ safeMode: Boolean(enabled) }),
   }
 }

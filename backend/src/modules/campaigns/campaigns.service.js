@@ -305,7 +305,45 @@ export const createCampaignsService = () => {
       },
       order: { updatedAt: 'DESC' },
     });
-    return campaigns.map((c) => sanitizeCampaignListItem(withTrackingId(c)));
+    return campaigns.map((c) => {
+      const item = sanitizeCampaignListItem(withTrackingId(c));
+      if (item.pages) {
+        item.pages = item.pages.map((page) => ({
+          id: page.id,
+          pageType: page.pageType,
+          templateId: page.templateId,
+          updatedAt: page.updatedAt,
+          template: page.template
+            ? {
+                id: page.template.id,
+                data: {
+                  html: page.template.data?.html ? '[saved]' : '',
+                  css: page.template.data?.css ? '[saved]' : '',
+                },
+              }
+            : null,
+        }));
+      }
+      if (item.trackings) {
+        item.trackings = item.trackings.map((tracking) => ({
+          id: tracking.id,
+          campaignId: tracking.campaignId,
+          vendorId: tracking.vendorId,
+          active: tracking.active,
+          payoutPercent: tracking.payoutPercent,
+          allowedCallbackStatuses: tracking.allowedCallbackStatuses,
+          vendor: tracking.vendor
+            ? {
+                id: tracking.vendor.id,
+                name: tracking.vendor.name,
+                code: tracking.vendor.code,
+                active: tracking.vendor.active,
+              }
+            : null,
+        }));
+      }
+      return item;
+    });
   };
 
   const assertOwnership = async (id, userId) => {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Ek command me frontend (Vite) + backend (NestJS) dono dev mode me chalao.
+# Ek command me frontend (Vite) + backend (Express) dono dev mode me chalao.
 #
 # Usage:
 #   ./dev.sh            # dono chalao

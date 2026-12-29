@@ -1,16 +1,17 @@
 # Dynamic Subscription Flow Builder Backend
 
-This is the backend API for the Visual Builder and Dynamic Subscription Flow Engine, powered by **NestJS**, **TypeORM**, and supporting **PostgreSQL** or **MySQL**.
+This is the backend API for the Visual Builder and Dynamic Subscription Flow Engine, powered by **Express**, **TypeORM**, and supporting **PostgreSQL** or **MySQL**.
+
+Product rule: `conversion_postbacks.msisdn` is globally unique. Do not change that uniqueness without an explicit product decision.
 
 ---
 
 ## Tech Stack & Key Modules
 
-- **Core**: NestJS + TypeScript
+- **Core**: Express (plain JavaScript)
 - **Database**: PostgreSQL / MySQL + TypeORM Migrations
-- **Authentication**: Passport.js + JWT
+- **Authentication**: JWT
 - **APIs**: REST API + Swagger Documentation
-- **Testing**: Jest unit tests
 
 ---
 
@@ -96,12 +97,9 @@ $ npm run start:dev
 
 ---
 
-## Running Tests
+## API smoke check
 
 ```bash
-# Unit tests
-$ npm run test
-
 # End-to-end API smoke test (server must be running)
 $ node scripts/test-apis.mjs
 ```

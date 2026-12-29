@@ -1,7 +1,11 @@
 import { DataSource } from 'typeorm';
+import { dirname, join } from 'path';
+import { fileURLToPath } from 'url';
 import pg from 'pg';
 import getConfig from '../config/configuration.js';
 import { entities } from './entities/index.js';
+
+const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), 'migrations', '*.js');
 
 // Force PostgreSQL timestamp without time zone (OID 1114) parser to return UTC Date.
 // By default, node-postgres parses timestamps in the local OS timezone (e.g. Africa/Nairobi, UTC+3),
@@ -44,12 +48,18 @@ export const initDatabase = async () => {
     synchronize: false,
     logging: false,
     entities,
+    migrations: [migrationsDir],
     extra: isPostgres
       ? { max: 20, idleTimeoutMillis: 30000, connectionTimeoutMillis: 15000 }
       : { connectionLimit: 20, waitForConnections: true },
   });
 
   await dataSource.initialize();
+  try {
+    await dataSource.runMigrations();
+  } catch (err) {
+    console.warn('TypeORM migrations skipped or failed:', err.message);
+  }
   await ensureUserStatusColumn(dataSource);
   // Postbacks / HE base schema must exist before campid / unique-msisdn patches.
   await ensurePostbacksAndHeSchema(dataSource);
@@ -76,6 +86,10 @@ export const initDatabase = async () => {
   await ensureMarketZeroConvAlertsSchema(dataSource);
   await ensureVisitsUpdatedAtIndexes(dataSource);
   await ensurePostbackExportIndexes(dataSource);
+  await ensureCallbackIdempotencyTable(dataSource);
+  await dropVendorApiKeyColumn(dataSource);
+  await assertRequiredSchema(dataSource);
+  await reportForeignKeyOrphans(dataSource);
   return dataSource;
 };
 
@@ -603,6 +617,10 @@ async function ensureTrackingCampidColumns(ds) {
 }
 
 /** Idempotent: one conversion_postbacks row per msisdn. */
+/**
+ * Product rule: conversion_postbacks.msisdn is globally unique.
+ * Do not change this uniqueness without an explicit product decision.
+ */
 async function ensureUniqueMsisdnOnPostbacks(ds) {
   const isPostgres = (ds.options.type || 'postgres') === 'postgres';
   try {
@@ -965,6 +983,182 @@ async function ensurePostbackExportIndexes(ds) {
     }
   } catch (err) {
     console.warn('ensurePostbackExportIndexes:', err.message);
+  }
+}
+
+async function dropVendorApiKeyColumn(ds) {
+  const dbType = ds.options.type || 'postgres';
+  try {
+    if (dbType === 'postgres') {
+      await ds.query(`DROP INDEX IF EXISTS "IDX_VENDOR_API_KEY"`);
+      await ds.query(`ALTER TABLE "vendors" DROP COLUMN IF EXISTS "api_key"`);
+    } else if (dbType === 'mysql' || dbType === 'mariadb') {
+      const idxRows = await ds.query(
+        `SELECT COUNT(*) AS cnt FROM information_schema.STATISTICS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'vendors' AND INDEX_NAME = 'IDX_VENDOR_API_KEY'`,
+      );
+      const idxCnt = Number(idxRows?.[0]?.cnt ?? idxRows?.[0]?.CNT ?? 0);
+      if (idxCnt) {
+        await ds.query(`DROP INDEX \`IDX_VENDOR_API_KEY\` ON \`vendors\``);
+      }
+      const cols = await ds.query(
+        `SELECT COUNT(*) AS cnt FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'vendors' AND COLUMN_NAME = 'api_key'`,
+      );
+      const cnt = Number(cols?.[0]?.cnt ?? cols?.[0]?.CNT ?? 0);
+      if (cnt) {
+        await ds.query(`ALTER TABLE \`vendors\` DROP COLUMN \`api_key\``);
+      }
+    }
+  } catch (err) {
+    console.warn('dropVendorApiKeyColumn:', err.message);
+  }
+}
+
+async function assertRequiredSchema(ds) {
+  const dbType = ds.options.type || 'postgres';
+  const required = [
+    ['users', 'id'],
+    ['campaigns', 'id'],
+    ['vendors', 'id'],
+    ['conversion_postbacks', 'id'],
+    ['visits', 'id'],
+    ['callback_idempotency', 'idempotency_key'],
+  ];
+  const missing = [];
+  for (const [table, column] of required) {
+    try {
+      if (dbType === 'postgres') {
+        const rows = await ds.query(
+          `SELECT 1 FROM information_schema.columns
+           WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2`,
+          [table, column],
+        );
+        if (!rows.length) missing.push(`${table}.${column}`);
+      } else {
+        const rows = await ds.query(
+          `SELECT 1 FROM information_schema.COLUMNS
+           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+          [table, column],
+        );
+        if (!rows.length) missing.push(`${table}.${column}`);
+      }
+    } catch (err) {
+      missing.push(`${table}.${column} (${err.message})`);
+    }
+  }
+  if (missing.length) {
+    throw new Error(
+      `Required schema is missing after migrations/ensure patches: ${missing.join(', ')}`,
+    );
+  }
+}
+
+async function reportForeignKeyOrphans(ds) {
+  const dbType = ds.options.type || 'postgres';
+  if (dbType !== 'postgres') return;
+  const checks = [
+    [
+      'conversion_postbacks.visit_id',
+      `SELECT COUNT(*)::int AS cnt FROM conversion_postbacks p
+       LEFT JOIN visits v ON v.id = p.visit_id
+       WHERE p.visit_id IS NOT NULL AND v.id IS NULL`,
+    ],
+    [
+      'conversion_postbacks.campaign_id',
+      `SELECT COUNT(*)::int AS cnt FROM conversion_postbacks p
+       LEFT JOIN campaigns c ON c.id = p.campaign_id
+       WHERE p.campaign_id IS NOT NULL AND c.id IS NULL`,
+    ],
+    [
+      'api_call_logs.visit_id',
+      `SELECT COUNT(*)::int AS cnt FROM api_call_logs l
+       LEFT JOIN visits v ON v.id = l.visit_id
+       WHERE l.visit_id IS NOT NULL AND v.id IS NULL`,
+    ],
+    [
+      'api_call_logs.campaign_id',
+      `SELECT COUNT(*)::int AS cnt FROM api_call_logs l
+       LEFT JOIN campaigns c ON c.id = l.campaign_id
+       WHERE l.campaign_id IS NOT NULL AND c.id IS NULL`,
+    ],
+  ];
+  for (const [label, sql] of checks) {
+    try {
+      const rows = await ds.query(sql);
+      const cnt = Number(rows?.[0]?.cnt || 0);
+      if (cnt > 0) {
+        console.warn(
+          `FK orphan check: ${cnt} orphan row(s) in ${label}. FKs were not added and rows were not deleted.`,
+        );
+        return;
+      }
+    } catch (err) {
+      console.warn(`FK orphan check skipped for ${label}: ${err.message}`);
+      return;
+    }
+  }
+
+  const fks = [
+    [
+      'FK_postbacks_visit_id',
+      `ALTER TABLE "conversion_postbacks"
+       ADD CONSTRAINT "FK_postbacks_visit_id"
+       FOREIGN KEY ("visit_id") REFERENCES "visits"("id") ON DELETE SET NULL`,
+    ],
+    [
+      'FK_postbacks_campaign_id',
+      `ALTER TABLE "conversion_postbacks"
+       ADD CONSTRAINT "FK_postbacks_campaign_id"
+       FOREIGN KEY ("campaign_id") REFERENCES "campaigns"("id") ON DELETE SET NULL`,
+    ],
+    [
+      'FK_api_call_logs_visit_id',
+      `ALTER TABLE "api_call_logs"
+       ADD CONSTRAINT "FK_api_call_logs_visit_id"
+       FOREIGN KEY ("visit_id") REFERENCES "visits"("id") ON DELETE SET NULL`,
+    ],
+    [
+      'FK_api_call_logs_campaign_id',
+      `ALTER TABLE "api_call_logs"
+       ADD CONSTRAINT "FK_api_call_logs_campaign_id"
+       FOREIGN KEY ("campaign_id") REFERENCES "campaigns"("id") ON DELETE SET NULL`,
+    ],
+  ];
+  for (const [name, sql] of fks) {
+    try {
+      const exists = await ds.query(
+        `SELECT 1 FROM pg_constraint WHERE conname = $1`,
+        [name],
+      );
+      if (!exists.length) await ds.query(sql);
+    } catch (err) {
+      console.warn(`FK add skipped for ${name}: ${err.message}`);
+    }
+  }
+}
+
+async function ensureCallbackIdempotencyTable(ds) {
+  const dbType = ds.options.type || 'postgres';
+  try {
+    if (dbType === 'postgres') {
+      await ds.query(`
+        CREATE TABLE IF NOT EXISTS "callback_idempotency" (
+          "idempotency_key" varchar(255) PRIMARY KEY,
+          "created_at" timestamp NOT NULL DEFAULT now()
+        )
+      `);
+    } else if (dbType === 'mysql' || dbType === 'mariadb') {
+      await ds.query(`
+        CREATE TABLE IF NOT EXISTS \`callback_idempotency\` (
+          \`idempotency_key\` varchar(255) NOT NULL,
+          \`created_at\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (\`idempotency_key\`)
+        )
+      `);
+    }
+  } catch (err) {
+    console.warn('ensureCallbackIdempotencyTable:', err.message);
   }
 }
 

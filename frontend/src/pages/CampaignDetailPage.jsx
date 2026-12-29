@@ -419,12 +419,17 @@ function CampaignDetailPage() {
 
   const downloadVendorHtmlScreen = async (t, vendor) => {
     const vendorId = vendor?.id || t.vendor?.id
-    const urls = buildDcbExposeUrls(window.location.origin, campaign.id, vendorId)
+    const urls = buildDcbExposeUrls(
+      window.location.origin,
+      campaign.id,
+      vendorId,
+    )
     const safeName = String(vendor?.code || vendor?.name || vendorId || 'vendor')
       .replace(/[^a-zA-Z0-9_-]+/g, '-')
       .toLowerCase()
     try {
-      const res = await fetch(`${urls.screenUrl}?absolute=1`)
+      const screenJoin = urls.screenUrl.includes('?') ? '&' : '?'
+      const res = await fetch(`${urls.screenUrl}${screenJoin}absolute=1`)
       const html = await res.text()
       if (!res.ok) {
         useStore.getState().addToast('Could not download HTML screen', 'error')
@@ -1096,7 +1101,11 @@ function CampaignDetailPage() {
                   vendorCode: vendor?.code,
                 })
                 const otpUrls = buildOtpExposeUrls(window.location.origin, campaign.id, vendorId)
-                const dcbUrls = buildDcbExposeUrls(window.location.origin, campaign.id, vendorId)
+                const dcbUrls = buildDcbExposeUrls(
+                  window.location.origin,
+                  campaign.id,
+                  vendorId,
+                )
                 const asiacellUrls = buildAsiacellExposeUrls(window.location.origin, campaign.id, vendorId)
                 const copyKey = String(vendorId)
                 const payout = clampPayoutPercent(t.payoutPercent ?? 100)

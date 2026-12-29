@@ -8,7 +8,6 @@ import { analyticsService } from '../../analytics/analytics.service.js';
 import { VisitStatus } from '../../../database/entities/visit.entity.js';
 import { VisitEventType } from '../../../database/entities/visit-event.entity.js';
 import { flowEngineService } from '../flow-engine.service.js';
-import { normalizeSubscribeUrlOverride } from './pack-url.js';
 
 export function createHandleConfirm(deps) {
   const {
@@ -55,7 +54,7 @@ export function createHandleConfirm(deps) {
       subscriptionUrl,
       ...(input.serviceId ? { serviceId: input.serviceId } : {}),
       ...(input.subServiceId ? { subServiceId: input.subServiceId } : {}),
-      subscribeUrl: normalizeSubscribeUrlOverride(input.subscribeUrl),
+      subscribeUrl: '',
     };
 
     // Immediately log confirm + queue vendor pending (billing callback will fire).

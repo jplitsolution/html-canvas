@@ -18,6 +18,7 @@ import { ORANGE_BF_OUTCOMES } from './helpers/orange-bf-normalizer.js';
 import { interpretChecksubResponse } from './helpers/checksub-rules.js';
 import { analyticsService } from '../analytics/analytics.service.js';
 import { VisitEventType } from '../../database/entities/visit-event.entity.js';
+import { scheduleDelayedChecksub } from './delayed-checksub.worker.js';
 
 const cleanPhone = (val) => String(val || '').replace(/\D/g, '');
 

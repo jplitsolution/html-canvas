@@ -80,6 +80,11 @@ export function createFlowVisit(deps) {
       if (existing && existing.campaignId === campaign.id) {
         return reuse(existing);
       }
+      if (existing && existing.campaignId !== campaign.id) {
+        const err = new Error('visitId does not belong to this campaign');
+        err.statusCode = 400;
+        throw err;
+      }
     }
 
     if (networkRcid) {

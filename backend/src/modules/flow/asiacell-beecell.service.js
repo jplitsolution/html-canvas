@@ -469,8 +469,8 @@ export const asiacellBeecellService = {
         }
       }
       const dedupKey = `asiacell:confirmed:${visitId || result.msisdn}`;
-      const acquired = await redisService.setNx(dedupKey, '1', 86400 * 7).catch(() => true);
-      if (acquired) {
+      const acquired = await redisService.setNx(dedupKey, '1', 86400 * 7);
+      if (acquired !== false) {
         try {
           await postbackService.processOperatorCallback({
             msisdn: result.msisdn,

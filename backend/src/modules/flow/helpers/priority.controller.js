@@ -1,6 +1,11 @@
 import { asyncHandler } from '../../../common/middleware/asyncHandler.js';
 import { apiCallLogService } from '../api-call-log.service.js';
 import { ApiCallType } from '../../../database/entities/api-call-log.entity.js';
+import { assertPublicHttpUrl } from '../../../common/http/ssrf.js';
+import {
+  isAllowedPriorityUrl,
+  loadPriorityAllowlistContext,
+} from './priority-allowlist.js';
 
 const serializeBody = (data) => {
   if (data == null) return null;
@@ -51,6 +56,48 @@ export const priorityCheck = asyncHandler(async (req, res) => {
 
   const visitId = body.visitId ? parseInt(body.visitId, 10) : null;
   const campaignId = body.campaignId ? parseInt(body.campaignId, 10) : null;
+  if (!visitId || !campaignId) {
+    return res.status(400).json({
+      ok: false,
+      error: 'campaignId and visitId are required',
+    });
+  }
+
+  let allowlist;
+  try {
+    allowlist = await loadPriorityAllowlistContext({ campaignId, visitId });
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({
+      ok: false,
+      error: err.message || 'priority check is not allowed',
+    });
+  }
+
+  const msisdnForMatch =
+    String(body.msisdn || body.phone || allowlist.visit.phone || '').replace(
+      /\D/g,
+      '',
+    ) || '';
+  const allowed = isAllowedPriorityUrl(rawUrl, allowlist.configuredUrls, {
+    msisdn: msisdnForMatch,
+    country: body.country || allowlist.visit.country || '',
+    operator: body.operator || allowlist.visit.operator || '',
+  });
+  if (!allowed) {
+    return res.status(403).json({
+      ok: false,
+      error: 'URL is not configured on this campaign priority chain',
+    });
+  }
+
+  try {
+    await assertPublicHttpUrl(rawUrl);
+  } catch (err) {
+    return res.status(err.statusCode || 403).json({
+      ok: false,
+      error: err.message || 'URL is not allowed',
+    });
+  }
   const msisdn =
     String(body.msisdn || body.phone || '').replace(/\D/g, '') || null;
   const clickId = body.clickId || null;
@@ -102,6 +149,7 @@ export const priorityCheck = asyncHandler(async (req, res) => {
     const axios = (await import('axios')).default;
     const axiosRes = await axios.get(rawUrl, {
       timeout: 12000,
+      maxRedirects: 0,
       validateStatus: () => true,
       headers: { Accept: 'application/json, text/plain, */*' },
     });

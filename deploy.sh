@@ -2,7 +2,7 @@
 #
 # AlmaLinux production deploy — ek script me sab:
 #   - Docker: Elasticsearch only (MySQL bahar hai)
-#   - PM2: NestJS backend + Vite frontend (static serve)
+#   - PM2: Express backend + Vite frontend (static serve)
 #
 # Env files server pe pehle se rakho (script overwrite nahi karta):
 #   backend/.env
@@ -155,8 +155,10 @@ restore_previous_frontend_assets() {
 
 git_hard_reset_current_branch() {
   require_cmd git
-  local branch
-  branch="$(git -C "$ROOT_DIR" rev-parse --abbrev-ref HEAD)"
+  local branch="${DEPLOY_BRANCH:-}"
+  if [ -z "$branch" ]; then
+    branch="$(git -C "$ROOT_DIR" rev-parse --abbrev-ref HEAD)"
+  fi
   if [ -z "$branch" ] || [ "$branch" = "HEAD" ]; then
     die "Detached HEAD pe ho — pehle kisi branch pe checkout karo, phir deploy chalao."
   fi
@@ -167,7 +169,8 @@ git_hard_reset_current_branch() {
     die "Remote branch origin/$branch nahi mili. Pehle push karo ya sahi branch pe checkout karo."
   fi
   # Local tracked changes discard — .env (gitignore) safe rehta hai
-  git -C "$ROOT_DIR" reset --hard "origin/$branch"
+  git -C "$ROOT_DIR" reset --hard
+  git -C "$ROOT_DIR" checkout -B "$branch" "origin/$branch"
   log "Branch $branch ab origin/$branch ke barabar hai ($(git -C "$ROOT_DIR" rev-parse --short HEAD))"
 }
 
@@ -189,7 +192,7 @@ start_elasticsearch() {
 }
 
 build_backend() {
-  log "Backend install (Fastify JS — no build step)..."
+  log "Backend install (Express JS — no build step)..."
   cd "$BACKEND_DIR"
   # Production NODE_ENV skips scripts/hooks we don't need on server
   npm install --ignore-scripts

@@ -455,7 +455,7 @@ Upstream partner/carrier verification gateway failed to validate the code.
 |---|---|---|
 | \`200 OK\` | Success | Request succeeded. Proceed with the integration flow. |
 | \`400 Bad Request\` | Client Error | Required parameters are missing or invalid (e.g. missing \`msisdn\` or wrong \`otp\`). Do NOT retry without correcting input. |
-| \`401 Unauthorized\` | Unauthorized | Missing or invalid authentication / API key where required. |
+| \`401 Unauthorized\` | Unauthorized | Request was not authorized. Check campaign and vendor IDs in the URL. |
 | \`403 Forbidden\` | Forbidden / Capped | Offer is capped or vendor is inactive. Pause traffic dispatch immediately. |
 | \`404 Not Found\` | Not Found | Campaign ID or Vendor ID was not found in the platform. Check your endpoint URL. |
 | \`429 Too Many Requests\` | Rate Limited | Rate limit or anti-brute force limit triggered. Back off and retry after the specified window. |

@@ -10,6 +10,7 @@ const truncate = (value) => {
   return str.length > MAX_BODY ? str.slice(0, MAX_BODY) : str;
 };
 
+// Admin session/log views intentionally keep the full MSISDN for the owning user.
 const maskPhone = (phone) => {
   if (!phone) return undefined;
   return String(phone).trim();

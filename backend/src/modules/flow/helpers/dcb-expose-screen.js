@@ -183,7 +183,8 @@ export function buildDcbExposeHtmlScreen({
     }
 
     async function api(url, options) {
-      var res = await fetch(url, options);
+      var opts = options || {};
+      var res = await fetch(url, opts);
       var data = {};
       try { data = await res.json(); } catch (e) { data = {}; }
       if (!res.ok) {

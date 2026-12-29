@@ -137,12 +137,26 @@ export const createHeService = () => {
     }
   };
 
-  /** Pass-through for session logs — keep full HE token / response for debugging. */
-  const redactSecrets = (data) => data;
+  const SECRET_KEY =
+    /^(authorization|proxy-authorization|x-api-key|api[_-]?key|cookie|set-cookie|token|access[_-]?token|refresh[_-]?token|password|secret|he[_-]?token)$/i;
+
+  const redactSecrets = (data) => {
+    if (data == null) return data;
+    if (Array.isArray(data)) return data.map((item) => redactSecrets(item));
+    if (typeof data !== 'object') return data;
+    const out = {};
+    for (const [key, value] of Object.entries(data)) {
+      out[key] = SECRET_KEY.test(key) ? '[redacted]' : redactSecrets(value);
+    }
+    return out;
+  };
 
   const safeHeadersForLog = (headers = {}) => {
-    // Log Authorization as-is so Session Detail can show the full bearer token.
-    return { ...headers };
+    const out = {};
+    for (const [key, value] of Object.entries(headers || {})) {
+      out[key] = SECRET_KEY.test(key) ? '[redacted]' : value;
+    }
+    return out;
   };
 
   const logCall = async ({

@@ -1,8 +1,23 @@
 import { asyncHandler } from '../../common/middleware/asyncHandler.js';
 import { otpService } from './otp.service.js';
+import { otpExposeService } from './otp-expose.service.js';
 import { smsProviderManager } from './providers/sms-provider.manager.js';
 import { getSuccessRule } from './providers/partner.provider.js';
 import { orangeBfProvider } from '../flow/orange-bf.provider.js';
+
+const SECRET_KEY =
+  /^(authorization|proxy-authorization|x-api-key|api[_-]?key|cookie|set-cookie|token|access[_-]?token|refresh[_-]?token|password|secret|otp|pin)$/i;
+
+const redactSecrets = (data) => {
+  if (data == null) return data;
+  if (Array.isArray(data)) return data.map((item) => redactSecrets(item));
+  if (typeof data !== 'object') return data;
+  const out = {};
+  for (const [key, value] of Object.entries(data)) {
+    out[key] = SECRET_KEY.test(key) ? '[redacted]' : redactSecrets(value);
+  }
+  return out;
+};
 
 const parseConfigPayload = (body) => {
   if (body?.config && typeof body.config === 'string') {
@@ -94,7 +109,7 @@ export const otpController = {
       'androidId',
       'android_id',
     );
-    const data = await otpService.exposeChecksub(
+    const data = await otpExposeService.exposeChecksub(
       {
         campaignId,
         vendorId,
@@ -133,7 +148,7 @@ export const otpController = {
       'androidId',
       'android_id',
     );
-    const data = await otpService.exposeSendOtp(
+    const data = await otpExposeService.exposeSendOtp(
       {
         campaignId,
         vendorId,
@@ -173,7 +188,7 @@ export const otpController = {
       'androidId',
       'android_id',
     );
-    const data = await otpService.exposeVerifyOtp(
+    const data = await otpExposeService.exposeVerifyOtp(
       {
         campaignId,
         vendorId,
@@ -221,7 +236,7 @@ export const otpController = {
       message: result?.message || result?.error || null,
       error: result?.success ? null : result?.error || 'Send failed',
       httpStatus: result?.httpStatus ?? null,
-      rawResponse: result?.rawResponse ?? null,
+      rawResponse: redactSecrets(result?.rawResponse ?? null),
     });
   }),
 
@@ -255,7 +270,7 @@ export const otpController = {
       message: result?.message || result?.error || null,
       error: result?.success ? null : result?.error || 'Verify failed',
       httpStatus: result?.httpStatus ?? null,
-      rawResponse: result?.rawResponse ?? null,
+      rawResponse: redactSecrets(result?.rawResponse ?? null),
     });
   }),
 
@@ -288,10 +303,10 @@ export const otpController = {
       responseCode: result?.responseCode ?? null,
       message: result?.responseMessage || result?.message || (result?.success ? 'Subscription sync successful' : 'Subscription sync failed'),
       httpStatus: result?.httpStatus ?? null,
-      rawResponse: result?.rawResponse ?? null,
+      rawResponse: redactSecrets(result?.rawResponse ?? null),
       requestUrl: result?.requestUrl ?? null,
-      requestParams: result?.requestParams ?? null,
-      requestBody: result?.requestBody ?? null,
+      requestParams: redactSecrets(result?.requestParams ?? null),
+      requestBody: redactSecrets(result?.requestBody ?? null),
       latencyMs: result?.latencyMs ?? null,
     });
   }),

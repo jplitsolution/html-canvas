@@ -165,19 +165,19 @@ const loadProviderConfig = async (campaignId) => {
  */
 const processRow = async (postback, { force = false } = {}) => {
   const { id, msisdn, campaignId } = postback;
-  const lockKey = `checksub:delayed:lock:${msisdn}`;
+  const lockKey = `checksub:delayed:lock:postback:${id}`;
 
   // Acquire distributed Redis lock (30 s TTL) to avoid duplicate processing
   let lockAcquired = false;
   try {
     lockAcquired = await redisService.setNx(lockKey, String(id), LOCK_TTL_SECONDS);
   } catch (redisErr) {
-    console.warn(`${LOG_PREFIX} Redis setNx failed for msisdn=${msisdn}:`, redisErr.message);
+    console.warn(`${LOG_PREFIX} Redis setNx failed for postback id=${id}:`, redisErr.message);
     return; // Skip — cannot safely acquire lock
   }
 
   if (!lockAcquired) {
-    console.log(`${LOG_PREFIX} Lock not acquired for msisdn=${msisdn} (another worker active) — skipping.`);
+    console.log(`${LOG_PREFIX} Lock not acquired for postback id=${id} (another worker active or Redis down) — skipping.`);
     return;
   }
 
@@ -492,7 +492,7 @@ const processRow = async (postback, { force = false } = {}) => {
     try {
       await redisService.del(lockKey);
     } catch (delErr) {
-      console.warn(`${LOG_PREFIX} Failed to release lock for msisdn=${msisdn}:`, delErr.message);
+      console.warn(`${LOG_PREFIX} Failed to release lock for postback id=${id}:`, delErr.message);
     }
   }
 };

@@ -102,7 +102,7 @@ export const createAsiacellBeecellExposeService = ({
     }
   };
 
-  const resolveAssignedVendor = async (campaign, vendorRaw, req) => {
+  const resolveAssignedVendor = async (campaign, vendorRaw) => {
     const ref = String(vendorRaw || '').trim();
     if (!ref) {
       throw httpError(
@@ -124,12 +124,6 @@ export const createAsiacellBeecellExposeService = ({
     }
     if (!vendor) {
       throw httpError('Vendor not found', 404, 'VENDOR_NOT_FOUND');
-    }
-
-    const apiKey =
-      req?.headers?.['x-api-key'] || req?.query?.apiKey || req?.body?.apiKey;
-    if (apiKey && vendor.apiKey && String(apiKey).trim() !== vendor.apiKey) {
-      throw httpError('Invalid Vendor API key', 401, 'INVALID_API_KEY');
     }
 
     const tracking = await repoFactory(CampaignTracking).findOne({
@@ -186,7 +180,7 @@ export const createAsiacellBeecellExposeService = ({
     assertAsiacellApiExpose(campaign);
 
     const vendorRaw = req?.params?.vendorId || pickInput(req, 'vendorId', 'vid');
-    const { vendor, tracking } = await resolveAssignedVendor(campaign, vendorRaw, req);
+    const { vendor, tracking } = await resolveAssignedVendor(campaign, vendorRaw);
     const config = await loadConfig(campaign.id);
 
     return {
@@ -698,10 +692,8 @@ export const createAsiacellBeecellExposeService = ({
 
         if (result.isActive) {
           const dedupKey = `asiacell:confirmed:${visit?.id || result.msisdn}`;
-          const acquired = await redis
-            .setNx(dedupKey, '1', 86400 * 7)
-            .catch(() => true);
-          if (acquired) {
+          const acquired = await redis.setNx(dedupKey, '1', 86400 * 7);
+          if (acquired !== false) {
             await postback
               .processOperatorCallback({
                 msisdn: result.msisdn,

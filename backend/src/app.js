@@ -1,11 +1,12 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import morgan from 'morgan';
 import { join } from 'path';
 import { existsSync, mkdirSync } from 'fs';
 import swaggerUi from 'swagger-ui-express';
 import getConfig from './config/configuration.js';
-import { registerRoutes } from './routes/index.js';
+import { registerRoutes, registerTestRoutes } from './routes/index.js';
 import { errorHandler } from './common/middleware/error.middleware.js';
 import {
   ACCESS_LOG_FORMAT,
@@ -24,6 +25,14 @@ export const createApp = async () => {
   }
 
   app.set('trust proxy', 1);
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+      crossOriginEmbedderPolicy: false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
 
   const corsOrigins = config.corsOrigins || [];
   app.use(
@@ -98,6 +107,7 @@ export const createApp = async () => {
   });
 
   registerRoutes(app);
+  registerTestRoutes(app, config.enableTestApis);
 
   app.use(errorHandler);
 

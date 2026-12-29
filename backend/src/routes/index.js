@@ -36,6 +36,10 @@ export function registerRoutes(app) {
   app.use('/api/otp', otpRoutes);
   app.use('/api/analytics', analyticsRoutes);
   app.use('/api/logs', logsRoutes);
-  app.use('/api/test', testRoutes);
   app.use('/api/alerts', alertsRoutes);
+}
+
+export function registerTestRoutes(app, enabled) {
+  if (!enabled) return;
+  app.use('/api/test', testRoutes);
 }

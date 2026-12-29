@@ -16,7 +16,6 @@ const httpError = (message, statusCode, code) => {
 
 export const createOrangeBfExposeService = () => {
   const authenticateVendorRequest = async (req) => {
-    const apiKey = req.headers['x-api-key'] || req.query.apiKey || req.body?.apiKey;
     const campid = req.query.campid || req.body?.campid || req.query.campaign_id || req.body?.campaign_id;
 
     if (!campid) {
@@ -33,16 +32,38 @@ export const createOrangeBfExposeService = () => {
 
     let vendor = null;
     let tracking = null;
+    const vendorRaw = String(
+      req.query.vendorId ||
+        req.body?.vendorId ||
+        req.query.vid ||
+        req.body?.vid ||
+        '',
+    ).trim();
 
-    if (apiKey) {
-      vendor = await getRepository(Vendor).findOne({ where: { apiKey } });
-      if (!vendor) {
-        throw httpError('Invalid Vendor API key', 401, 'INVALID_API_KEY');
+    if (vendorRaw) {
+      if (/^\d+$/.test(vendorRaw)) {
+        vendor = await getRepository(Vendor).findOne({
+          where: { id: Number(vendorRaw) },
+        });
       }
-
+      if (!vendor) {
+        vendor = await getRepository(Vendor).findOne({
+          where: { code: vendorRaw, userId: campaign.userId },
+        });
+      }
+      if (!vendor) {
+        throw httpError('Vendor not found', 404, 'VENDOR_NOT_FOUND');
+      }
       tracking = await getRepository(CampaignTracking).findOne({
         where: { campaignId: campaign.id, vendorId: vendor.id, active: true },
       });
+      if (!tracking) {
+        throw httpError(
+          'This vendor is not assigned to the campaign',
+          403,
+          'VENDOR_NOT_ASSIGNED',
+        );
+      }
     }
 
     return { campaign, vendor, tracking };

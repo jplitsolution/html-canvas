@@ -110,7 +110,7 @@ export function buildDcbExposeMarkdownGuide({ origin, campaign, vendor, vendorId
 > **Vendor:** ${vendorName} (ID: \`${vid}\`)  
 > **Base URL:** \`${urls.base}\`  
 > **Format:** RESTful API (JSON Body or URL Query Parameters)  
-> **Call Sequence:** \`Config\` → \`PIN\` → \`Confirm\` → \`Status\`
+> **Call Sequence:** \`Config\` → \`PIN\` → \`Confirm\` → \`Status\`  
 
 This specification describes the vendor-scoped Direct Carrier Billing (DCB) API flow for Universe Telecom integration. Vendors can implement this sequence to fetch active packs, dispatch SMS PINs, verify subscriber PINs, and poll asynchronous entitlement outcomes.
 
@@ -519,7 +519,6 @@ curl -X GET '${urls.statusUrl}566891023' \\
 |---|---|---|
 | \`200 OK\` | Success | Request succeeded. Check JSON body outcome / stage. |
 | \`400 Bad Request\` | Client Error | Invalid or missing request parameters. Do NOT retry without correcting input. |
-| \`401 Unauthorized\` | Unauthorized | Missing or invalid API authentication credentials. |
 | \`403 Forbidden\` | Forbidden / Capped | Offer is capped or vendor is inactive. Pause traffic dispatch immediately. |
 | \`404 Not Found\` | Not Found | Campaign ID or Vendor ID was not found. Check your endpoint URL. |
 | \`429 Too Many Requests\` | Rate Limited | Polling or request limit exceeded. Back off and respect polling interval (2s). |

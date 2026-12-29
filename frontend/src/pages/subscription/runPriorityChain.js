@@ -158,6 +158,8 @@ async function runPriorityChain({
             const proxied = await priorityCheckApi(formattedUrl, {
               visitId: visitIdRef.current,
               campaignId: pageDataRef.current?.campaignId,
+              country,
+              operator,
               msisdn: phoneRef.current,
               clickId: clickIdRef.current || undefined,
               rcid: rcidRef.current || undefined,

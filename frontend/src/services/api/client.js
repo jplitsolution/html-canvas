@@ -44,6 +44,7 @@ export async function apiClient(path, options = {}) {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...options.headers,
   }
+  const credentials = options.credentials || 'include'
 
   if (!isFormData && options.body !== undefined && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json'
@@ -82,6 +83,7 @@ export async function apiClient(path, options = {}) {
         method,
         headers,
         body,
+        credentials,
         signal: controller.signal,
       })
 

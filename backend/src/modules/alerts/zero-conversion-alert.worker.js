@@ -60,6 +60,7 @@ const processCheckJob = async () => {
       'send-zero-conv-alert',
       { userId: market.userId, market, payload },
       {
+        jobId: `zero-conv:${market.userId}:${market.operatorId}:${Math.floor(Date.now() / (Math.max(60, (cfg.cooldownMinutes || 60) * 60) * 1000))}`,
         attempts: 3,
         backoff: { type: 'exponential', delay: 5000 },
         removeOnComplete: 100,
@@ -170,6 +171,7 @@ export const enqueueTestAlert = async (userId) => {
     'send-test-alert',
     { userId, payload },
     {
+      jobId: `zero-conv-test:${userId}:${Date.now()}`,
       attempts: 2,
       backoff: { type: 'exponential', delay: 2000 },
       removeOnComplete: 50,

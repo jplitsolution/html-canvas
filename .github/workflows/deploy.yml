@@ -2,7 +2,7 @@ name: Deploy production
 
 on:
   push:
-    branches: [main]
+    branches: [main, refactor-code]
   workflow_dispatch:
 
 concurrency:
@@ -10,8 +10,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  build:
+    name: Frontend build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Frontend install
+        working-directory: frontend
+        run: npm ci
+      - name: Frontend build
+        working-directory: frontend
+        run: npm run build
+
   deploy:
     name: Run deploy.sh on server
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -27,5 +44,9 @@ jobs:
           script: |
             set -euo pipefail
             cd "${{ secrets.DEPLOY_PATH }}"
+            BRANCH="${{ github.ref_name }}"
+            git fetch origin "$BRANCH"
+            git reset --hard
+            git checkout -B "$BRANCH" "origin/$BRANCH"
             chmod +x ./deploy.sh
             ./deploy.sh

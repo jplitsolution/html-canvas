@@ -96,9 +96,8 @@ export const createPartnerApiService = () => {
     };
   };
 
-  const resolveSubscribeTemplate = (config, input) => {
-    const overrideUrl = String(input.subscribeUrl || '').trim();
-    return overrideUrl || String(config?.subscribeApi || '').trim();
+  const resolveSubscribeTemplate = (config, _input) => {
+    return String(config?.subscribeApi || '').trim();
   };
 
   const logCall = async ({

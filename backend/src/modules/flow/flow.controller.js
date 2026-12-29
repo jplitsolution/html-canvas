@@ -21,6 +21,17 @@ import {
   decorateUniverseDcbPageResponse,
   isExplicitHomeDestination,
 } from './helpers/universe-dcb-runtime.js';
+import getConfig from '../../config/configuration.js';
+
+const debugFields = (allHeaders, resolved, heSource) => {
+  if (getConfig().environment === 'production') return {};
+  return {
+    debugHeaders: allHeaders,
+    debugHeaderPhone: resolved.headerPhone || null,
+    debugMsisdnSource:
+      heSource === 'browser' ? 'browser_he' : resolved.source,
+  };
+};
 
 const dcbInput = (req, dcbSource) => {
   const values = { ...(req.query || {}), ...(req.body || {}) };
@@ -183,10 +194,7 @@ export const flowController = {
 
     res.json({
       ...result,
-      debugHeaders: allHeaders,
-      debugHeaderPhone: resolved.headerPhone || null,
-      debugMsisdnSource:
-        heSource === 'browser' ? 'browser_he' : resolved.source,
+      ...debugFields(allHeaders, resolved, heSource),
     });
   }),
 
@@ -260,9 +268,7 @@ export const flowController = {
 
     res.json({
       ...result,
-      debugHeaders: allHeaders,
-      debugHeaderPhone: resolved.headerPhone || null,
-      debugMsisdnSource: resolved.source,
+      ...debugFields(allHeaders, resolved),
     });
   }),
 
@@ -280,7 +286,7 @@ export const flowController = {
       action: body.action,
       phone: body.phone,
       planId: body.planId,
-      subscribeUrl: body.subscribeUrl,
+      subscribeUrl: '',
       serviceId: body.serviceId,
       subServiceId: body.subServiceId,
       queuePostback:
@@ -528,15 +534,30 @@ export const flowController = {
       ? String(req.headers['idempotency-key']).trim()
       : '';
     if (idempotencyKey) {
-      const acquired = await redisService
-        .setNx(`callback:idempotency:${idempotencyKey}`, '1', 86400 * 7)
-        .catch(() => true);
-      if (!acquired) {
+      const acquired = await redisService.setNx(
+        `callback:idempotency:${idempotencyKey}`,
+        '1',
+        86400 * 7,
+      );
+      if (acquired === false) {
         return res.json({
           success: true,
           deduplicated: true,
           idempotencyKey,
         });
+      }
+      if (acquired == null) {
+        const { claimCallbackIdempotency } = await import(
+          '../partners/helpers/callback-idempotency.js'
+        );
+        const claimed = await claimCallbackIdempotency(idempotencyKey);
+        if (!claimed) {
+          return res.json({
+            success: true,
+            deduplicated: true,
+            idempotencyKey,
+          });
+        }
       }
     }
     const q = {

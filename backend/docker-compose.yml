@@ -1,9 +1,27 @@
-version: '3.8'
+name: templatecraft
 
-# MySQL is external — Elasticsearch and Redis run in Docker.
+# Local Postgres + Elasticsearch + Redis run in Docker.
 # Usage: docker compose up -d
 
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: templatecraft_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: templatecraft
+      POSTGRES_PASSWORD: templatecraft_local
+      POSTGRES_DB: templatecraft
+    ports:
+      - '127.0.0.1:5434:5432'
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U templatecraft -d templatecraft']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.14.3
     container_name: templatecraft_elasticsearch
@@ -28,5 +46,6 @@ services:
       - redis_data:/data
 
 volumes:
+  pg_data:
   es_data:
   redis_data:

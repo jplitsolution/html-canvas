@@ -17,6 +17,21 @@ const VALID_CHANNELS = new Set([
   AlertChannel.BOTH,
 ]);
 
+const TOKEN_MASK_PREFIX = '********';
+
+const maskSecret = (value) => {
+  const raw = String(value || '');
+  if (!raw) return '';
+  return `${TOKEN_MASK_PREFIX}${raw.slice(-4)}`;
+};
+
+const isUnchangedSecret = (incoming, current) => {
+  const value = String(incoming || '').trim();
+  if (!value) return true;
+  if (value === maskSecret(current)) return true;
+  return value.startsWith(TOKEN_MASK_PREFIX);
+};
+
 let cachedTransporter = null;
 let cachedTransporterKey = '';
 
@@ -68,16 +83,18 @@ export const createAlertsService = () => {
         ? envAlerts.channel
         : AlertChannel.BOTH;
 
+    const storedToken = row?.telegramBotToken || '';
     return {
       channel,
       emailTo: row?.emailTo || '',
-      telegramBotToken: row?.telegramBotToken || '',
+      telegramBotToken: maskSecret(storedToken),
+      telegramConfigured: Boolean(storedToken),
       telegramChatId: row?.telegramChatId || '',
       cooldownMinutes: row?.cooldownMinutes ?? envAlerts.cooldownMinutes ?? 60,
       fallbacks: {
         emailToConfigured: Boolean(envAlerts.emailTo),
         telegramConfigured: Boolean(
-          envAlerts.telegramBotToken && envAlerts.telegramChatId,
+          storedToken || (envAlerts.telegramBotToken && envAlerts.telegramChatId),
         ),
         smtpConfigured: Boolean(smtp.host && smtp.from),
       },
@@ -133,7 +150,8 @@ export const createAlertsService = () => {
         channel,
         emailTo: dto.emailTo != null ? String(dto.emailTo).trim() || null : null,
         telegramBotToken:
-          dto.telegramBotToken != null
+          dto.telegramBotToken != null &&
+          !isUnchangedSecret(dto.telegramBotToken, '')
             ? String(dto.telegramBotToken).trim() || null
             : null,
         telegramChatId:
@@ -148,7 +166,10 @@ export const createAlertsService = () => {
       if (dto.emailTo !== undefined) {
         row.emailTo = String(dto.emailTo || '').trim() || null;
       }
-      if (dto.telegramBotToken !== undefined) {
+      if (
+        dto.telegramBotToken !== undefined &&
+        !isUnchangedSecret(dto.telegramBotToken, row.telegramBotToken)
+      ) {
         row.telegramBotToken = String(dto.telegramBotToken || '').trim() || null;
       }
       if (dto.telegramChatId !== undefined) {

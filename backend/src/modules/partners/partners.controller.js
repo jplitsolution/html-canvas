@@ -82,6 +82,7 @@ export const partnersController = {
   }),
 
   runChecksubNow: asyncHandler(async (req, res) => {
+    await postbackService.getPostbackById(req.params.id, req.user.id);
     const { runDelayedChecksubNow } = await import('../flow/delayed-checksub.worker.js');
     const result = await runDelayedChecksubNow(req.params.id);
     res.json(result);

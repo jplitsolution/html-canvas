@@ -55,7 +55,7 @@ export function buildOrangeBfExposeMarkdownGuide({ origin, campaign, vendor, ven
 > **Vendor:** ${vendorName} (ID: \`${vid}\`)  
 > **Base URL:** \`${base}\`  
 > **Format:** RESTful API (JSON Body or URL Query Parameters)  
-> **Call Sequence:** \`Check Sub\` → \`Send OTP\` → \`Verify OTP\` → \`Unsubscribe\`
+> **Call Sequence:** \`Check Sub\` → \`Send OTP\` → \`Verify OTP\` → \`Unsubscribe\`  
 
 This specification describes the Orange Burkina Faso (+226) vendor API flow. Vendor CPA conversions are finalized upon OTP verification after payout % application.
 
@@ -114,15 +114,6 @@ curl -X POST '${base}/check?campid=${cid}' \\
 }
 \`\`\`
 
-##### 🔴 401 Unauthorized — Invalid Vendor API Key
-\`\`\`json
-{
-  "statusCode": 401,
-  "error": "INVALID_API_KEY",
-  "message": "Invalid Vendor API key"
-}
-\`\`\`
-
 ##### 🔴 404 Not Found — Campaign Not Found
 \`\`\`json
 {
@@ -174,15 +165,6 @@ curl -X POST '${base}/check?campid=${cid}' \\
 {
   "success": false,
   "error": "Phone / MSISDN is required"
-}
-\`\`\`
-
-##### 🔴 401 Unauthorized — Invalid API Key
-\`\`\`json
-{
-  "statusCode": 401,
-  "error": "INVALID_API_KEY",
-  "message": "Invalid Vendor API key"
 }
 \`\`\`
 
@@ -258,15 +240,6 @@ curl -X POST '${base}/check?campid=${cid}' \\
 }
 \`\`\`
 
-##### 🔴 401 Unauthorized — Invalid API Key
-\`\`\`json
-{
-  "statusCode": 401,
-  "error": "INVALID_API_KEY",
-  "message": "Invalid Vendor API key"
-}
-\`\`\`
-
 ##### 🔴 404 Not Found — Campaign Not Found
 \`\`\`json
 {
@@ -336,15 +309,6 @@ curl -X POST '${base}/check?campid=${cid}' \\
 }
 \`\`\`
 
-##### 🔴 401 Unauthorized — Invalid API Key
-\`\`\`json
-{
-  "statusCode": 401,
-  "error": "INVALID_API_KEY",
-  "message": "Invalid Vendor API key"
-}
-\`\`\`
-
 ##### 🔴 404 Not Found — Campaign Not Found
 \`\`\`json
 {
@@ -371,7 +335,6 @@ curl -X POST '${base}/check?campid=${cid}' \\
 |---|---|---|
 | \`200 OK\` | Success | Request was successful. Check \`success\` flag in response body. |
 | \`400 Bad Request\` | Client Error | Missing or invalid phone/OTP parameters. Do NOT retry without correcting input. |
-| \`401 Unauthorized\` | Unauthorized | Missing or invalid API key (\`x-api-key\`). Check vendor API credentials. |
 | \`403 Forbidden\` | Forbidden / Capped | Campaign cap reached or vendor access suspended. Pause traffic immediately. |
 | \`404 Not Found\` | Not Found | Campaign ID was not found. Check the \`campid\` query or body parameter. |
 | \`429 Too Many Requests\` | Rate Limited | Too many requests sent from client IP. Throttle requests and retry. |

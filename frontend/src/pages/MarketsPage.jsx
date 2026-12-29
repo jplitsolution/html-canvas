@@ -349,13 +349,13 @@ function AlertSettingsModal({ isOpen, onClose }) {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-sm font-medium text-fg mb-1.5">
-                Telegram Bot Token {fallbacks.telegramConfigured && !telegramBotToken ? '(.env active)' : ''}
+                Telegram Bot Token {fallbacks.telegramConfigured && !telegramBotToken ? '(.env active)' : telegramBotToken ? '(saved)' : ''}
               </label>
               <Input
                 type="password"
                 value={telegramBotToken}
                 onChange={(e) => setTelegramBotToken(e.target.value)}
-                placeholder="123456:ABC..."
+                placeholder={telegramBotToken ? 'Leave unchanged or paste a new token' : '123456:ABC...'}
               />
             </div>
             <div>

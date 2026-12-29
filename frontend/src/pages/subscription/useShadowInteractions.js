@@ -7,6 +7,7 @@ import {
   findActionTarget,
   hrefIsNavigationTarget,
   isCampaignPageHref,
+  isExternalHttpRedirect,
   normalizePack,
   packSubscribeExtras,
   shouldSelectPackOnly,

@@ -11,10 +11,17 @@ export const uploadController = {
       });
     }
 
-    if (!file.mimetype || !file.mimetype.startsWith('image/')) {
+    const allowed = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+    if (!file.mimetype || !allowed.has(file.mimetype)) {
       return res.status(400).json({
         statusCode: 400,
-        message: 'Only image files are allowed',
+        message: 'Only JPEG, PNG, WEBP, or GIF images are allowed',
+      });
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      return res.status(400).json({
+        statusCode: 400,
+        message: 'Image must be 5MB or smaller',
       });
     }
 

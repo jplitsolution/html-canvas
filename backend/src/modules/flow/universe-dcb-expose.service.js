@@ -414,7 +414,10 @@ export const createUniverseDcbExposeService = (
     try {
       const campaign = await getCampaignRepo().findOne({ where: { id: cId } });
       if (!campaign) return null;
-      const { vendor } = await resolveAssignedVendor(campaign, input.vendorId);
+      const { vendor } = await resolveAssignedVendor(
+        campaign,
+        input.vendorId,
+      );
       const correlation = await loadCorrelation(
         requestCorrelationKey(campaign.id, vendor.id, requestId),
       );
@@ -540,7 +543,10 @@ export const createUniverseDcbExposeService = (
       }
     }
 
-    const { vendor, tracking } = await resolveAssignedVendor(campaign, vendorId);
+    const { vendor, tracking } = await resolveAssignedVendor(
+      campaign,
+      vendorId,
+    );
 
     if (incomingRequestId) {
       correlation = await loadCorrelation(
@@ -642,7 +648,10 @@ export const createUniverseDcbExposeService = (
       if (!cId) throw httpError('campaignId is required', 400, 'CAMPAIGN_REQUIRED');
       const campaign = await getCampaignRepo().findOne({ where: { id: cId } });
       assertDcbApiExpose(campaign);
-      const { vendor } = await resolveAssignedVendor(campaign, input.vendorId);
+      const { vendor } = await resolveAssignedVendor(
+        campaign,
+        input.vendorId,
+      );
 
       const apiConfig = await getApiConfigRepo().findOne({
         where: { campaignId: cId },
@@ -999,7 +1008,12 @@ export const createUniverseDcbExposeService = (
       };
     });
 
-  const exposeScreen = async ({ campaignId, vendorId, origin, absolute = false }) => {
+  const exposeScreen = async ({
+    campaignId,
+    vendorId,
+    origin,
+    absolute = false,
+  }) => {
     const cId = parseInt(campaignId, 10);
     if (!cId) throw httpError('campaignId is required', 400, 'CAMPAIGN_REQUIRED');
     const campaign = await getCampaignRepo().findOne({ where: { id: cId } });

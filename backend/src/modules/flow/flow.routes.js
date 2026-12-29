@@ -4,11 +4,11 @@ import { flowController } from './flow.controller.js';
 
 const router = Router();
 
-router.get('/detect-msisdn', flowController.detectMsisdn);
+router.get('/detect-msisdn', publicRateLimit, flowController.detectMsisdn);
 // Browser Safaricom HE completion (msisdn + he_token/he_msisdn log payloads).
 router.post('/detect-msisdn', publicRateLimit, flowController.detectMsisdn);
-router.get('/entry', flowController.entry);
-router.get('/page', flowController.page);
+router.get('/entry', publicRateLimit, flowController.entry);
+router.get('/page', publicRateLimit, flowController.page);
 router.post('/transition', publicRateLimit, flowController.transition);
 router.post('/priority-check', publicRateLimit, flowController.priorityCheck);
 router.get('/dcb/config', publicRateLimit, flowController.dcbConfig);

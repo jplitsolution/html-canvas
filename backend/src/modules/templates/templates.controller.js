@@ -1,6 +1,6 @@
 import { asyncHandler } from '../../common/middleware/asyncHandler.js';
-import { decodeToken } from '../../common/middleware/auth.middleware.js';
 import { templatesService } from './templates.service.js';
+import { isAdminEmail } from '../../common/admin.js';
 
 export const templatesController = {
   listPrebuilt: asyncHandler(async (_req, res) => {
@@ -15,21 +15,14 @@ export const templatesController = {
 
   getOne: asyncHandler(async (req, res) => {
     const { id } = req.params;
-    let userId;
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.substring(7);
-      const payload = decodeToken(token);
-      if (payload && payload.sub != null) {
-        userId = Number(payload.sub);
-      }
-    }
-    const data = await templatesService.findOne(id, userId);
+    const data = await templatesService.findOne(id, req.user?.id);
     res.json(data);
   }),
 
   create: asyncHandler(async (req, res) => {
-    const data = await templatesService.create(req.body || {}, req.user.id);
+    const data = await templatesService.create(req.body || {}, req.user.id, {
+      isAdmin: isAdminEmail(req.user?.email),
+    });
     res.status(201).json(data);
   }),
 

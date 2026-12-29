@@ -15,7 +15,6 @@ import { analyticsService } from '../../analytics/analytics.service.js';
 import { VisitStatus } from '../../../database/entities/visit.entity.js';
 import { VisitEventType } from '../../../database/entities/visit-event.entity.js';
 import { flowEngineService } from '../flow-engine.service.js';
-import { normalizeSubscribeUrlOverride } from './pack-url.js';
 
 const DEFAULT_PAGE_FOR_OUTCOME = {
   NO_PHONE: CampaignPageType.OTP,
@@ -228,7 +227,7 @@ export function createHandleSubscribeRoute(deps) {
           operator: campaign.operator,
           ...(input.serviceId ? { serviceId: input.serviceId } : {}),
           ...(input.subServiceId ? { subServiceId: input.subServiceId } : {}),
-          subscribeUrl: normalizeSubscribeUrlOverride(input.subscribeUrl),
+          subscribeUrl: '',
         },
         { reason: 'no_phone', statusLabel: 'NO_PHONE' },
       );
@@ -262,7 +261,7 @@ export function createHandleSubscribeRoute(deps) {
       subscriptionUrl,
       ...(input.serviceId ? { serviceId: input.serviceId } : {}),
       ...(input.subServiceId ? { subServiceId: input.subServiceId } : {}),
-      subscribeUrl: normalizeSubscribeUrlOverride(input.subscribeUrl),
+      subscribeUrl: '',
     };
 
     const blockResult = await checkBlocklist(apiConfig, partnerCtx);

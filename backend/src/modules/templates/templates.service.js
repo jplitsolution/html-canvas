@@ -49,11 +49,12 @@ export const createTemplatesService = () => {
     return template;
   };
 
-  const create = async (createTemplateDto, userId) => {
+  const create = async (createTemplateDto, userId, { isAdmin = false } = {}) => {
+    const { isPrebuilt: requestedPrebuilt, ...rest } = createTemplateDto || {};
     const template = getRepo().create({
-      ...createTemplateDto,
+      ...rest,
       userId,
-      isPrebuilt: userId ? (createTemplateDto.isPrebuilt ?? false) : true,
+      isPrebuilt: Boolean(isAdmin && requestedPrebuilt),
     });
     return getRepo().save(template);
   };

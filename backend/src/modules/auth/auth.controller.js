@@ -1,5 +1,9 @@
 import { asyncHandler } from '../../common/middleware/asyncHandler.js';
-import { signAccessToken } from '../../common/middleware/auth.middleware.js';
+import {
+  signAccessToken,
+  setAuthCookie,
+  clearAuthCookie,
+} from '../../common/middleware/auth.middleware.js';
 import { withRole } from '../../common/admin.js';
 import { authService } from './auth.service.js';
 import { usersService } from '../users/users.service.js';
@@ -27,10 +31,16 @@ export const authController = {
     }
     const user = await authService.validateUser({ email, password });
     const token = signAccessToken({ email: user.email, sub: user.id });
+    setAuthCookie(res, token);
     res.json({
       user,
       accessToken: token,
     });
+  }),
+
+  logout: asyncHandler(async (_req, res) => {
+    clearAuthCookie(res);
+    res.json({ message: 'Logged out' });
   }),
 
   me: asyncHandler(async (req, res) => {

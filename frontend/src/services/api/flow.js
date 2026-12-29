@@ -91,6 +91,8 @@ export async function priorityCheckApi(url, meta = {}) {
       url,
       visitId: meta.visitId || undefined,
       campaignId: meta.campaignId || undefined,
+      country: meta.country || undefined,
+      operator: meta.operator || undefined,
       msisdn: meta.msisdn || meta.phone || undefined,
       clickId: meta.clickId || undefined,
       rcid: meta.rcid || undefined,

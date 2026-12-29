@@ -1,4 +1,4 @@
-import { apiClient, setAuthToken, getAuthToken } from './client'
+import { apiClient, setAuthToken } from './client'
 
 export async function register(credentials) {
   const result = await apiClient('/auth/register', {
@@ -20,6 +20,11 @@ export async function login(credentials) {
 }
 
 export async function logout() {
+  try {
+    await apiClient('/auth/logout', { method: 'POST' })
+  } catch {
+    // Cookie clear is best-effort; local token is always removed.
+  }
   setAuthToken(null)
 }
 
@@ -32,7 +37,6 @@ export const changePassword = async (data) => {
 }
 
 export async function getCurrentUser() {
-  if (!getAuthToken()) return null
   try {
     return await apiClient('/auth/me')
   } catch {

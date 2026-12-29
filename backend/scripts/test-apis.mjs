@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * End-to-end API smoke test for TemplateCraft Fastify backend
+ * End-to-end API smoke test for TemplateCraft Express backend
  * Usage: node scripts/test-apis.mjs
  */
 const BASE = process.env.API_BASE || 'http://localhost:3000/api'

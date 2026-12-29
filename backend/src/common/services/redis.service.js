@@ -58,9 +58,14 @@ export const createRedisService = () => {
         // silently fail
       }
     },
-    /** SET key NX EX — returns true if lock acquired. */
+    /**
+     * SET key NX EX.
+     * true  = lock acquired
+     * false = key already held
+     * null  = Redis unavailable (fail closed for locks)
+     */
     setNx: async (key, value, ttlSeconds = 10) => {
-      if (!redisClient) return true;
+      if (!redisClient || redisClient.status !== 'ready') return null;
       try {
         const result = await redisClient.set(
           key,
@@ -71,7 +76,7 @@ export const createRedisService = () => {
         );
         return result === 'OK';
       } catch {
-        return true;
+        return null;
       }
     },
     del: async (key) => {
