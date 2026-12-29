@@ -177,7 +177,21 @@ git_hard_reset_current_branch() {
 start_elasticsearch() {
   require_cmd docker
   log "Elasticsearch Docker start kar raha hoon..."
-  docker_compose up -d elasticsearch
+
+  # Reuse the live production container. A compose project rename would try to
+  # create another container with the same name and fail.
+  if docker inspect templatecraft_elasticsearch >/dev/null 2>&1; then
+    local running
+    running="$(docker inspect -f '{{.State.Running}}' templatecraft_elasticsearch)"
+    if [ "$running" = "true" ]; then
+      log "Elasticsearch container pehle se chal raha hai — reuse"
+    else
+      log "Existing Elasticsearch container start kar raha hoon..."
+      docker start templatecraft_elasticsearch
+    fi
+  else
+    docker_compose up -d elasticsearch
+  fi
 
   log "Elasticsearch ready hone ka wait (max 90s)..."
   local i
