@@ -209,7 +209,7 @@ build_backend() {
   log "Backend install (Express JS — no build step)..."
   cd "$BACKEND_DIR"
   # Production NODE_ENV skips scripts/hooks we don't need on server
-  npm install --ignore-scripts
+  npm ci --ignore-scripts
 }
 
 build_frontend() {
@@ -223,11 +223,11 @@ build_frontend() {
   unset NODE_ENV
   export npm_config_production=false
 
-  # Force devDeps (vite, etc.); ignore-scripts avoids prepare→husky failure.
-  npm install --include=dev --ignore-scripts
-  # serve — PM2 static files; also --include=dev so npm does not prune vite
+  # npm ci keeps the lockfile intact on the server (Node 24 / npm 11).
+  # --include=dev is required because backend/.env may set NODE_ENV=production.
+  npm ci --include=dev --ignore-scripts
   if ! npm ls serve >/dev/null 2>&1; then
-    npm install --save-dev --include=dev --ignore-scripts serve
+    die "serve missing after npm ci — frontend/package.json must keep serve as a dependency"
   fi
   # Vite reads frontend/.env.production (and .env) — do not overwrite those files
   local asset_stash

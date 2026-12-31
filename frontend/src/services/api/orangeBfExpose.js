@@ -30,7 +30,7 @@ export function buildOrangeBfExposeMarkdownGuide({
 - **Partner / Vendor:** ${vendorName} (ID: \`${vendorId || vendor?.id}\`)
 - **Mode:** \`ORANGE_BF\` (\`API_EXPOSE\`)
 
-Vendor conversion is the verify response. HTTP 200 with `success: true` means this vendor was shown success for that MSISDN. Payout % may hide some live OTP successes; those verifies return OTP mismatch and are not fired to the vendor. There is no operator billing callback in this flow.
+Vendor conversion is the verify response. HTTP 200 with \`success: true\` means this vendor was shown success for that MSISDN. Payout % may hide some live OTP successes; those verifies return OTP mismatch and are not fired to the vendor. There is no operator billing callback in this flow.
 
 ---
 
