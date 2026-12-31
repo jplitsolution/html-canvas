@@ -1,5 +1,6 @@
 import { Like } from 'typeorm';
 import { getDataSource, getRepository } from '../../database/index.js';
+import { Campaign } from '../../database/entities/campaign.entity.js';
 import { Visit, VisitStatus } from '../../database/entities/visit.entity.js';
 import { VisitEvent, VisitEventType } from '../../database/entities/visit-event.entity.js';
 import { ApiCallLog } from '../../database/entities/api-call-log.entity.js';
@@ -165,11 +166,17 @@ export const createAnalyticsService = () => {
       prevStatus !== VisitStatus.SUBSCRIBED &&
       visit.campaignId
     ) {
-      cappingService
-        .incrementCampaignConversionCount(
-          visit.campaignId,
-          'daily',
-          visit.vendorId,
+      getRepository(Campaign)
+        .findOne({
+          where: { id: visit.campaignId },
+          select: ['id', 'cappingInterval'],
+        })
+        .then((c) =>
+          cappingService.incrementCampaignConversionCount(
+            visit.campaignId,
+            c?.cappingInterval || 'daily',
+            visit.vendorId,
+          ),
         )
         .catch(() => {});
     }

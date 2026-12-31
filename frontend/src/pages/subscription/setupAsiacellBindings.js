@@ -88,7 +88,7 @@ export function setupAsiacellBindings(
     currentSession = {
       ...currentSession,
       trackerRequestId: res.trackerRequestId,
-      antiFrauduniqId: String(res.antiFrauduniqId).trim(),
+      antiFrauduniqId: String(res.antiFrauduniqId),
       pinRequestId: null,
     }
     executeProviderScript(res.script)
@@ -171,7 +171,7 @@ export function setupAsiacellBindings(
           visitId: visitIdRef?.current,
           msisdn,
           trackerRequestId: session.trackerRequestId,
-          antiFrauduniqId: String(session.antiFrauduniqId || '').trim(),
+          antiFrauduniqId: String(session.antiFrauduniqId ?? ''),
         })
         if (!res?.success || !res?.pinRequestId) {
           setSlot(

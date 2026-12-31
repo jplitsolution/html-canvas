@@ -7,6 +7,7 @@ import { Visit, VisitStatus } from '../../database/entities/visit.entity.js';
 import { VisitEventType } from '../../database/entities/visit-event.entity.js';
 import { redisService } from '../../common/services/redis.service.js';
 import { analyticsService } from '../analytics/analytics.service.js';
+import { cappingService } from '../campaigns/capping.service.js';
 import { apiCallLogService } from './api-call-log.service.js';
 import { postbackService } from '../partners/postback.service.js';
 import { affiliateRcidFromVisit } from '../partners/helpers/postback-template.js';
@@ -451,6 +452,7 @@ export const asiacellBeecellService = {
     if (result.isActive) {
       if (visitId) {
         const parsedVisitId = Number(visitId);
+        const prevStatus = visit?.visitStatus;
         try {
           await getRepository(Visit).update(
             { id: parsedVisitId },
@@ -459,6 +461,15 @@ export const asiacellBeecellService = {
               visitStatus: VisitStatus.SUBSCRIBED,
             },
           );
+          if (prevStatus !== VisitStatus.SUBSCRIBED) {
+            await cappingService
+              .incrementCampaignConversionCount(
+                campaign.id,
+                campaign.cappingInterval,
+                visit?.vendorId || null,
+              )
+              .catch(() => {});
+          }
           await analyticsService.logEvent(parsedVisitId, VisitEventType.SUBSCRIBED, {
             source: 'asiacell_beecell',
             phone: result.msisdn,
@@ -474,6 +485,7 @@ export const asiacellBeecellService = {
         try {
           await postbackService.processOperatorCallback({
             msisdn: result.msisdn,
+            click_id: visit?.clickId || undefined,
             status: 'ACTIVE',
             visitId: visitId ? Number(visitId) : undefined,
             campaignId: campaign.id,

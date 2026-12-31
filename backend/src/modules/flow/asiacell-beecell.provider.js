@@ -154,7 +154,7 @@ export const createAsiacellBeecellProvider = (http = axios) => {
           trackerRequestId: data.trackerRequestId || null,
           antiFrauduniqId:
             data.antiFrauduniqId !== undefined && data.antiFrauduniqId !== null
-              ? String(data.antiFrauduniqId).trim()
+              ? String(data.antiFrauduniqId)
               : null,
           script: data.script ?? null,
           data,
@@ -187,7 +187,7 @@ export const createAsiacellBeecellProvider = (http = axios) => {
     const rawAntiFraud =
       antiFrauduniqId === undefined || antiFrauduniqId === null
         ? ''
-        : String(antiFrauduniqId).trim();
+        : String(antiFrauduniqId);
     const cleanMsisdn = String(msisdn || '').trim();
     const cleanTracker = String(trackerRequestId || '').trim();
     const fallbackPayload = {

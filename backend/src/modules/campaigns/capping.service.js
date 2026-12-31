@@ -510,6 +510,23 @@ export const createCappingService = () => {
     return Boolean(tracking);
   };
 
+  const isFallbackCampaignAtCap = async (fallbackCampaign) => {
+    if (!fallbackCampaign?.cappingEnabled || fallbackCampaign.cappingLimit == null) {
+      return false;
+    }
+    const targetLimit = Number(fallbackCampaign.cappingLimit);
+    if (!targetLimit || targetLimit <= 0) return false;
+    const targetInterval = fallbackCampaign.cappingInterval || 'daily';
+    const targetMetric = String(
+      fallbackCampaign.cappingMetric || 'conversions',
+    ).toLowerCase();
+    const targetCount =
+      targetMetric === 'clicks'
+        ? await getCampaignClickCount(fallbackCampaign.id, targetInterval)
+        : await getCampaignConversionCount(fallbackCampaign.id, targetInterval);
+    return targetCount >= targetLimit;
+  };
+
   /**
    * Evaluate if campaign or vendor reached its capping limit (clicks or conversions), and determine action.
    * Checks campaign capping first; if allowed, checks vendor capping (on CampaignTracking).
@@ -578,38 +595,18 @@ export const createCappingService = () => {
           }
 
           // Check if target fallback campaign itself has reached its capping limit
-          if (
-            fallbackCampaign.cappingEnabled &&
-            fallbackCampaign.cappingLimit != null
-          ) {
-            const targetLimit = Number(fallbackCampaign.cappingLimit);
-            if (targetLimit > 0) {
-              const targetInterval = fallbackCampaign.cappingInterval || 'daily';
-              const targetMetric = String(
-                fallbackCampaign.cappingMetric || 'conversions',
-              ).toLowerCase();
-              const targetCount =
-                targetMetric === 'clicks'
-                  ? await getCampaignClickCount(fallbackCampaign.id, targetInterval)
-                  : await getCampaignConversionCount(
-                      fallbackCampaign.id,
-                      targetInterval,
-                    );
-
-              if (targetCount >= targetLimit) {
-                return {
-                  isCapped: true,
-                  action: 'stop',
-                  cappedEntity: 'campaign',
-                  currentCount,
-                  limit,
-                  metric,
-                  resolvedVendorId,
-                  fallbackCampaignId: fallbackCampaign.id,
-                  reason: 'FALLBACK_CAMPAIGN_CAPPED',
-                };
-              }
-            }
+          if (await isFallbackCampaignAtCap(fallbackCampaign)) {
+            return {
+              isCapped: true,
+              action: 'stop',
+              cappedEntity: 'campaign',
+              currentCount,
+              limit,
+              metric,
+              resolvedVendorId,
+              fallbackCampaignId: fallbackCampaign.id,
+              reason: 'FALLBACK_CAMPAIGN_CAPPED',
+            };
           }
 
           // Check Vendor Assignment on Fallback Campaign
@@ -729,6 +726,20 @@ export const createCappingService = () => {
                 metric: vMetric,
                 resolvedVendorId,
                 reason: 'FALLBACK_CAMPAIGN_INACTIVE',
+              };
+            }
+
+            if (await isFallbackCampaignAtCap(fallbackCampaign)) {
+              return {
+                isCapped: true,
+                action: 'stop',
+                cappedEntity: 'vendor',
+                currentCount: currentVendorCount,
+                limit: vLimit,
+                metric: vMetric,
+                resolvedVendorId,
+                fallbackCampaignId: fallbackCampaign.id,
+                reason: 'FALLBACK_CAMPAIGN_CAPPED',
               };
             }
 

@@ -51,6 +51,14 @@ const pickInput = (req, ...keys) => {
   return undefined;
 };
 
+const publicVerifyHold = (visit) => ({
+  success: false,
+  status: 'OTP_MISMATCH',
+  error: HELD_OTP_MESSAGE,
+  message: HELD_OTP_MESSAGE,
+  visitId: visit?.id || undefined,
+});
+
 export const createAsiacellBeecellExposeService = ({
   provider = asiacellBeecellProvider,
   callLogger = apiCallLogService,
@@ -167,6 +175,39 @@ export const createAsiacellBeecellExposeService = ({
     };
   };
 
+  const applyCapping = async (ctx) => {
+    const cappingResult = await capping.evaluateCapping(ctx.campaign, {
+      vendorId: ctx.vendor?.id || null,
+      vid: ctx.vendor?.code || null,
+    });
+    if (!cappingResult?.isCapped) return ctx;
+
+    if (
+      cappingResult.action === 'fallback' &&
+      cappingResult.targetCampaign
+    ) {
+      const target = cappingResult.targetCampaign;
+      const mode = flowEngineService.normalizeMode(target.verificationMode);
+      const flowConfig = flowEngineService.parseFlowConfig(target.flowConfig);
+      if (
+        target.active &&
+        mode === 'ASIACELL_BEECELL' &&
+        flowEngineService.isApiExposeFlow(flowConfig)
+      ) {
+        const vendorRaw = ctx.vendor?.id || ctx.vendor?.code;
+        const { vendor, tracking } = await resolveAssignedVendor(target, vendorRaw);
+        const config = await loadConfig(target.id);
+        return { ...ctx, campaign: target, vendor, tracking, config };
+      }
+    }
+
+    throw httpError(
+      'Offer is stopped due to capping limit',
+      403,
+      'OFFER_STOPPED',
+    );
+  };
+
   const resolveContext = async (req) => {
     const campaignRaw = req?.params?.campaignId || pickInput(req, 'campaignId', 'campid');
     const campaignId = Number(campaignRaw);
@@ -281,8 +322,11 @@ export const createAsiacellBeecellExposeService = ({
   return {
     async handleGetJs(req, res) {
       try {
-        const { campaign, vendor, config, clientIp, requestId } =
-          await resolveContext(req);
+        let ctx = await resolveContext(req);
+        if (!pickInput(req, 'visitId')) {
+          ctx = await applyCapping(ctx);
+        }
+        const { campaign, vendor, config, clientIp, requestId } = ctx;
 
         const result = await provider.getJs(config, { clientIp, requestId });
 
@@ -360,16 +404,7 @@ export const createAsiacellBeecellExposeService = ({
           );
         }
 
-        const capCheck = await capping
-          .evaluateCapping(ctx.campaign, { vendorId: ctx.vendor.id })
-          .catch(() => ({ allowed: true }));
-        if (capCheck && capCheck.allowed === false) {
-          throw httpError(
-            capCheck.reason || 'Campaign cap reached',
-            429,
-            'CAP_REACHED',
-          );
-        }
+        ctx = await applyCapping(ctx);
 
         const visit = await ensureExposeVisit({
           campaign: ctx.campaign,
@@ -521,10 +556,75 @@ export const createAsiacellBeecellExposeService = ({
           result,
           fallbackUrl: `${ctx.config.baseUrl}/api/v1/otp/verify-pin`,
         });
+
+        let held = false;
+        let payoutPercent = 100;
+        let postbackStatus = null;
+        const alreadyVerified =
+          visit.otpVerifiedAt != null ||
+          visit.visitStatus === VisitStatus.SUCCESS ||
+          visit.visitStatus === VisitStatus.SUBSCRIBED;
+
+        if (result.success) {
+          const trackingPayout =
+            ctx.tracking?.payoutPercent != null && ctx.tracking.payoutPercent !== ''
+              ? ctx.tracking.payoutPercent
+              : 100;
+          const decision = await approvalResolver({
+            campaignId: ctx.campaign.id,
+            vendorId: ctx.vendor.id,
+            payoutPercent: trackingPayout,
+            decisionKey: visit.clickId || String(visit.id),
+          });
+          held = Boolean(decision.held);
+          payoutPercent = decision.payoutPercent;
+
+          await repoFactory(Visit).update(
+            { id: visit.id },
+            { otpVerifiedAt: new Date(), visitStatus: VisitStatus.SUCCESS },
+          );
+
+          const queued = await postbackQueuer({
+            visitId: visit.id,
+            visit,
+            msisdn,
+            campaignId: ctx.campaign.id,
+            trackingId: visit.trackingCampid || ctx.campaign.trackingId || '',
+            vendorId: ctx.vendor.id,
+            held,
+            payoutPercent,
+            seq: decision.seq,
+          });
+          postbackStatus = queued?.status || null;
+
+          if (!held && !alreadyVerified) {
+            await capping
+              .incrementCampaignConversionCount(
+                ctx.campaign.id,
+                ctx.campaign.cappingInterval,
+                ctx.vendor.id,
+              )
+              .catch(() => {});
+          }
+        }
+
+        const clientSuccess = Boolean(result.success) && !held;
+        const responseStatus = clientSuccess ? 200 : held ? 400 : 200;
+        const clientPayload = held
+          ? publicVerifyHold(visit)
+          : {
+              success: result.success,
+              message: result.message,
+              visitId: visit.id,
+            };
+
         await logVisit(visit.id, VisitEventType.OTP_VERIFY, {
           source: 'asiacell_beecell',
           phone: msisdn,
-          success: result.success,
+          success: Boolean(result.success),
+          held: result.success ? held : undefined,
+          payoutPercent: result.success ? payoutPercent : undefined,
+          clientResponse: held ? 'invalid_otp' : undefined,
           message: result.message || null,
         });
         await safeLog({
@@ -545,68 +645,21 @@ export const createAsiacellBeecellExposeService = ({
             requestId: ctx.requestId,
             vendorId: ctx.vendor.id,
           },
-          responseStatus: result.status,
-          responseBody: result.data || {
-            success: result.success,
-            message: result.message,
+          responseStatus,
+          responseBody: {
+            ...clientPayload,
+            ...(result.success ? { held, postbackStatus } : {}),
           },
-          success: result.success,
-          errorMessage: result.success ? null : result.message,
-          statusLabel: result.success ? 'SUCCESS' : 'FAILED',
+          success: clientSuccess,
+          errorMessage: clientSuccess
+            ? null
+            : held
+              ? HELD_OTP_MESSAGE
+              : result.message,
+          statusLabel: held ? 'HELD' : clientSuccess ? 'SUCCESS' : 'FAILED',
         });
 
-        if (result.success) {
-          const trackingPayout =
-            ctx.tracking?.payoutPercent != null && ctx.tracking.payoutPercent !== ''
-              ? ctx.tracking.payoutPercent
-              : 100;
-          const decision = await approvalResolver({
-            campaignId: ctx.campaign.id,
-            vendorId: ctx.vendor.id,
-            payoutPercent: trackingPayout,
-            decisionKey: String(visit.id),
-          });
-
-          await repoFactory(Visit).update(
-            { id: visit.id },
-            { otpVerifiedAt: new Date(), visitStatus: VisitStatus.SUCCESS },
-          );
-
-          await postbackQueuer({
-            visitId: visit.id,
-            visit,
-            msisdn,
-            campaignId: ctx.campaign.id,
-            trackingId: ctx.campaign.trackingId || ctx.campaign.trackingId || '',
-            vendorId: ctx.vendor.id,
-            held: decision.held,
-            payoutPercent: decision.payoutPercent,
-            seq: decision.seq,
-          });
-
-          if (decision.held) {
-            return res.status(400).json({
-              success: false,
-              error: 'OTP_HELD',
-              message: HELD_OTP_MESSAGE,
-              held: true,
-            });
-          }
-
-          await capping
-            .incrementCampaignConversionCount(
-              ctx.campaign.id,
-              ctx.campaign.cappingInterval,
-              ctx.vendor.id,
-            )
-            .catch(() => {});
-        }
-
-        return res.status(200).json({
-          success: result.success,
-          message: result.message,
-          visitId: visit.id,
-        });
+        return res.status(responseStatus).json(clientPayload);
       } catch (err) {
         if (ctx && (err?.requestUrl || err?.providerData)) {
           await logOperator({
@@ -697,6 +750,7 @@ export const createAsiacellBeecellExposeService = ({
             await postback
               .processOperatorCallback({
                 msisdn: result.msisdn,
+                click_id: visit?.clickId || undefined,
                 status: 'ACTIVE',
                 visitId: visit?.id,
                 campaignId: ctx.campaign.id,
