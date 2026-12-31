@@ -9,6 +9,7 @@ import { orangeBfService, sameOrangeBfMsisdn } from './orange-bf.service.js';
 import { flowEngineService } from './flow-engine.service.js';
 import { cappingService } from '../campaigns/capping.service.js';
 import { HELD_OTP_MESSAGE } from '../otp/helpers/payout.js';
+import { mintClickId } from './helpers/click-id.js';
 
 const httpError = (message, statusCode, code) => {
   const err = new Error(message);
@@ -43,6 +44,7 @@ const publicVerifySuccess = (result, visit) => ({
   transactionId: result.transactionId || null,
   message: result.message || 'OTP validated successfully',
   visitId: visit?.id || undefined,
+  clickId: visit?.clickId || undefined,
 });
 
 const publicVerifyHold = (visit) => ({
@@ -51,6 +53,7 @@ const publicVerifyHold = (visit) => ({
   error: HELD_OTP_MESSAGE,
   message: HELD_OTP_MESSAGE,
   visitId: visit?.id || undefined,
+  clickId: visit?.clickId || undefined,
 });
 
 export const createOrangeBfExposeService = ({
@@ -249,6 +252,24 @@ export const createOrangeBfExposeService = ({
     }
   };
 
+  const ensureVisitClickId = async (visitRepo, visit, req) => {
+    if (!visit?.id) return visit;
+    const vendorClickId = String(pickInput(req, 'click_id', 'clickId', 'tid') || '').trim();
+    const vendorRcid = String(pickInput(req, 'rcid') || '').trim();
+    const patch = {};
+    if (!visit.clickId) {
+      patch.clickId = vendorClickId || mintClickId();
+    }
+    if (!visit.rcid) {
+      patch.rcid = vendorRcid || patch.clickId || visit.clickId;
+    }
+    if (Object.keys(patch).length) {
+      await visitRepo.update({ id: visit.id }, patch);
+      Object.assign(visit, patch);
+    }
+    return visit;
+  };
+
   const ensureExposeVisit = async ({
     campaign,
     vendor,
@@ -275,7 +296,7 @@ export const createOrangeBfExposeService = ({
         await visitRepo.update({ id: existing.id }, patch);
         Object.assign(existing, patch);
       }
-      return existing;
+      return ensureVisitClickId(visitRepo, existing, req);
     }
 
     const clickId = String(pickInput(req, 'click_id', 'clickId', 'tid') || '').trim();
@@ -299,7 +320,7 @@ export const createOrangeBfExposeService = ({
           await visitRepo.update({ id: byClick.id }, { phone: msisdn });
           byClick.phone = msisdn;
         }
-        return byClick;
+        return ensureVisitClickId(visitRepo, byClick, req);
       }
     }
 
@@ -308,15 +329,16 @@ export const createOrangeBfExposeService = ({
         where: { campaignId: campaign.id, vendorId: vendor.id, phone: msisdn },
         order: { id: 'DESC' },
       });
-      if (byPhone) return byPhone;
+      if (byPhone) return ensureVisitClickId(visitRepo, byPhone, req);
     }
 
+    const mintedClickId = clickId || mintClickId();
     const visit = visitRepo.create({
       campaignId: campaign.id,
       vendorId: vendor.id,
       phone: msisdn || null,
-      clickId: clickId || null,
-      rcid: rcid || null,
+      clickId: mintedClickId,
+      rcid: rcid || mintedClickId,
       campid: campid || null,
       trackingCampid: tracking?.trackingId || campaign.trackingId || null,
       ipAddress: clientIp || null,
@@ -342,7 +364,7 @@ export const createOrangeBfExposeService = ({
         throw httpError('visitId not found', 404, 'VISIT_NOT_FOUND');
       }
       assertVisitBinding(byId, { campaign, vendor, msisdn });
-      return byId;
+      return ensureVisitClickId(visitRepo, byId, req);
     }
 
     if (!vendor) return null;
@@ -355,7 +377,7 @@ export const createOrangeBfExposeService = ({
       });
       if (byClick) {
         assertVisitBinding(byClick, { campaign, vendor, msisdn });
-        return byClick;
+        return ensureVisitClickId(visitRepo, byClick, req);
       }
     }
 
@@ -364,7 +386,7 @@ export const createOrangeBfExposeService = ({
         where: { campaignId: campaign.id, vendorId: vendor.id, phone: msisdn },
         order: { id: 'DESC' },
       });
-      if (byPhone) return byPhone;
+      if (byPhone) return ensureVisitClickId(visitRepo, byPhone, req);
     }
 
     return null;
@@ -372,7 +394,11 @@ export const createOrangeBfExposeService = ({
 
   const withVisit = (result, visit) => {
     if (!visit?.id) return result;
-    return { ...result, visitId: visit.id };
+    return {
+      ...result,
+      visitId: visit.id,
+      clickId: visit.clickId || undefined,
+    };
   };
 
   return {
