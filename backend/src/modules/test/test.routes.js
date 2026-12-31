@@ -25,4 +25,16 @@ router.post('/asiacell/api/v1/otp/send-pin', testController.dummyAsiacellSendPin
 router.post('/asiacell/api/v1/otp/verify-pin', testController.dummyAsiacellVerifyPin);
 router.get('/asiacell/api/v1/subscribers/:msisdn/info', testController.dummyAsiacellInfo);
 
+// Local Orange Burkina Faso mock operator
+router.get('/orange-bf/subapi/checksub', testController.dummyOrangeBfChecksub);
+router.post('/orange-bf/subapi/checksub', testController.dummyOrangeBfChecksub);
+router.get('/orange-bf/subapi/auth/otp/generate', testController.dummyOrangeBfGenerateOtp);
+router.post('/orange-bf/subapi/auth/otp/generate', testController.dummyOrangeBfGenerateOtp);
+router.get('/orange-bf/subapi/auth/otp/validate', testController.dummyOrangeBfValidateOtp);
+router.post('/orange-bf/subapi/auth/otp/validate', testController.dummyOrangeBfValidateOtp);
+router.get('/orange-bf/subapi/unsub', testController.dummyOrangeBfUnsub);
+router.post('/orange-bf/subapi/unsub', testController.dummyOrangeBfUnsub);
+router.get('/orange-bf/Subs_Engine/subscription/sync', testController.dummyOrangeBfSync);
+router.post('/orange-bf/Subs_Engine/subscription/sync', testController.dummyOrangeBfSync);
+
 export default router;

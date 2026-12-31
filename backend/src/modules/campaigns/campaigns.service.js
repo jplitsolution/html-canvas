@@ -188,6 +188,9 @@ export const createCampaignsService = () => {
     const mode = flowEngineService.normalizeMode(campaign.verificationMode);
     if (mode !== 'ORANGE_BF') return false;
     const parsedFlow = flowEngineService.parseFlowConfig(campaign.flowConfig);
+    if (flowEngineService.isApiExposeFlow(parsedFlow)) {
+      return false;
+    }
     if (
       parsedFlow &&
       parsedFlow.nodes?.some((n) => n.pageType === CampaignPageType.CONFIRM) &&

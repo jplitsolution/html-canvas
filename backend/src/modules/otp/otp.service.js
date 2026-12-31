@@ -29,6 +29,22 @@ import {
   isTerminalExposeVisit,
 } from './helpers/expose-visit.js';
 import { resolveAssignedVendor as resolveAssignedVendorShared } from './helpers/otp-vendor.js';
+import { filledTrackingValue } from '../flow/helpers/placeholder-macro.js';
+
+const visitPartnerTracking = (visit) => {
+  const campid = filledTrackingValue(visit?.campid);
+  const rcid = filledTrackingValue(visit?.rcid);
+  const clickId = filledTrackingValue(visit?.clickId);
+  const trackingCampid = filledTrackingValue(visit?.trackingCampid);
+  return {
+    campid,
+    rcid,
+    clickId,
+    click_id: rcid || clickId,
+    trackingCampid,
+    tracking_campid: trackingCampid,
+  };
+};
 
 /**
  * Pre-OTP checksub (OTP_ONLY / BOTH / partner flows).
@@ -543,6 +559,7 @@ export const createOtpService = () => {
       campaignName: campaign?.name || '',
       visitId: visitId ? parseInt(visitId, 10) : undefined,
       pack: pack || 'daily',
+      ...visitPartnerTracking(visit),
     };
 
     const sendResult = await provider.sendOtp(
@@ -700,6 +717,11 @@ export const createOtpService = () => {
       String(otpCode).trim(),
       providerRequestId,
       providerConfig,
+      {
+        campaignId: campaign?.id,
+        visitId: visitId ? parseInt(visitId, 10) : undefined,
+        ...visitPartnerTracking(visit),
+      },
     );
 
     await logOtpApiCall({
@@ -1211,16 +1233,17 @@ export const createOtpService = () => {
       throw err;
     }
 
-    const finalTxid = txid || visit.clickId || String(visit.id);
+    const tracking = visitPartnerTracking(visit);
+    const finalTxid = txid || tracking.rcid || visit.clickId || String(visit.id);
     const context = {
       campaignId: cId,
       campaignName: campaign?.name || '',
       visitId: visit.id,
-      clickId: visit.clickId,
       pack: pack || 'daily',
       ip: finalIp,
       ua: finalUa,
       txid: finalTxid,
+      ...tracking,
     };
 
     const sendResult = await provider.sendOtp(msisdn, '', providerConfig, context);
@@ -1463,15 +1486,16 @@ export const createOtpService = () => {
       providerRequestId = pending.providerRequestId;
     }
 
-    const finalTxid = txid || visit.clickId || String(visit.id);
+    const visitTracking = visitPartnerTracking(visit);
+    const finalTxid = txid || visitTracking.rcid || visit.clickId || String(visit.id);
     const context = {
       campaignId: cId,
       campaignName: campaign?.name || '',
       visitId: visit.id,
-      clickId: visit.clickId,
       ip: finalIp,
       ua: finalUa,
       txid: finalTxid,
+      ...visitTracking,
     };
 
     const verifyResult = await provider.verifyOtp(

@@ -22,6 +22,18 @@ import { scheduleDelayedChecksub } from './delayed-checksub.worker.js';
 
 const cleanPhone = (val) => String(val || '').replace(/\D/g, '');
 
+const localMsisdn = (val) => {
+  const digits = cleanPhone(val);
+  if (digits.startsWith('226') && digits.length > 8) return digits.slice(3);
+  return digits;
+};
+
+export const sameOrangeBfMsisdn = (left, right) => {
+  const a = localMsisdn(left);
+  const b = localMsisdn(right);
+  return Boolean(a && b && a === b);
+};
+
 const isOrangeBfTestMsisdn = (phone) => {
   const digits = cleanPhone(phone);
   if (!digits) return false;
@@ -51,28 +63,44 @@ const safeParseJson = (raw) => {
   }
 };
 
-const resolveVendorForPostback = async (campaignId, vendorId, visitId) => {
+const resolveVendorForPostback = async (vendorId, visit) => {
   if (vendorId) return parseInt(vendorId, 10);
-  if (visitId) {
-    const visit = await getRepository(Visit).findOne({
-      where: { id: parseInt(visitId, 10) },
-    });
-    if (visit?.vendorId) return visit.vendorId;
-  }
-  if (!campaignId) return null;
-  const tracking = await getRepository(CampaignTracking).findOne({
-    where: { campaignId: parseInt(campaignId, 10), active: true },
-    order: { id: 'ASC' },
-  });
-  return tracking?.vendorId || null;
+  if (visit?.vendorId) return visit.vendorId;
+  return null;
 };
 
-const queueOrangeBfPostback = async ({ campaign, visitId, vendorId, msisdn }) => {
-  const resolvedVendorId = await resolveVendorForPostback(
-    campaign.id,
-    vendorId,
-    visitId,
-  );
+const skipPostback = (reason) => ({
+  status: 'skipped',
+  held: false,
+  skipped: true,
+  reason,
+  payoutPercent: null,
+  seq: null,
+  id: null,
+});
+
+const loadBoundVisit = async ({ visitId, campaignId, vendorId, msisdn }) => {
+  const parsedVisitId = visitId ? parseInt(visitId, 10) : null;
+  if (!parsedVisitId) return { visit: null, reason: 'VISIT_REQUIRED' };
+
+  const visit = await getRepository(Visit).findOne({
+    where: { id: parsedVisitId },
+  });
+  if (!visit) return { visit: null, reason: 'VISIT_NOT_FOUND' };
+  if (campaignId && Number(visit.campaignId) !== Number(campaignId)) {
+    return { visit: null, reason: 'VISIT_CAMPAIGN_MISMATCH' };
+  }
+  if (vendorId && visit.vendorId && Number(visit.vendorId) !== Number(vendorId)) {
+    return { visit: null, reason: 'VISIT_VENDOR_MISMATCH' };
+  }
+  if (visit.phone && msisdn && !sameOrangeBfMsisdn(visit.phone, msisdn)) {
+    return { visit: null, reason: 'VISIT_MSISDN_MISMATCH' };
+  }
+  return { visit, reason: null };
+};
+
+const decideOrangeBfPayout = async ({ campaign, visit, vendorId }) => {
+  const resolvedVendorId = await resolveVendorForPostback(vendorId, visit);
   let tracking = null;
   if (resolvedVendorId) {
     tracking = await getRepository(CampaignTracking).findOne({
@@ -84,41 +112,77 @@ const queueOrangeBfPostback = async ({ campaign, visitId, vendorId, msisdn }) =>
     });
   }
 
-  const parsedVisitId = visitId ? parseInt(visitId, 10) : null;
-  const visit = parsedVisitId
-    ? await getRepository(Visit).findOne({ where: { id: parsedVisitId } })
-    : null;
   const decision = await resolveApprovalHold({
     campaignId: campaign.id,
     vendorId: resolvedVendorId,
     payoutPercent: tracking?.payoutPercent,
-    decisionKey: visit?.clickId || (parsedVisitId ? String(parsedVisitId) : ''),
-  });
-  const isTest = isOrangeBfTestMsisdn(msisdn);
-  const queued = await postbackService.registerPending({
-    visitId: parsedVisitId,
-    msisdn,
-    campaignId: campaign.id,
-    vendorId: resolvedVendorId || visit?.vendorId || null,
-    clickId: visit?.clickId || '',
-    rcid: affiliateRcidFromVisit(visit),
-    campid: visit?.campid || '',
-    trackingCampid: visit?.trackingCampid || campaign.trackingId || '',
-    keepIfSent: !isTest,
-    forceFire: isTest,
-    fireImmediate: !decision.held,
+    decisionKey: visit?.clickId || (visit?.id ? String(visit.id) : ''),
   });
 
-  if (decision.held && queued?.id) {
+  return { resolvedVendorId, tracking, decision };
+};
+
+const queueOrangeBfPostback = async ({
+  campaign,
+  visitId,
+  vendorId,
+  msisdn,
+  fireImmediate = true,
+}) => {
+  const bound = await loadBoundVisit({
+    visitId,
+    campaignId: campaign.id,
+    vendorId,
+    msisdn,
+  });
+  if (!bound.visit) {
+    console.warn(
+      `[OrangeBf] Skip vendor postback (${bound.reason}) campaign=${campaign.id} visit=${visitId || '-'} msisdn=${msisdn || '-'}`,
+    );
+    return skipPostback(bound.reason);
+  }
+
+  const visit = bound.visit;
+  const { resolvedVendorId, decision } = await decideOrangeBfPayout({
+    campaign,
+    visit,
+    vendorId,
+  });
+  if (!resolvedVendorId) {
+    console.warn(
+      `[OrangeBf] Skip vendor postback (VENDOR_REQUIRED) campaign=${campaign.id} visit=${visit.id}`,
+    );
+    return skipPostback('VENDOR_REQUIRED');
+  }
+
+  const held = Boolean(decision.held) || fireImmediate === false;
+  const isTest = isOrangeBfTestMsisdn(msisdn);
+  const queued = await postbackService.registerPending({
+    visitId: visit.id,
+    msisdn,
+    campaignId: campaign.id,
+    vendorId: resolvedVendorId,
+    clickId: visit.clickId || '',
+    rcid: affiliateRcidFromVisit(visit),
+    campid: visit.campid || '',
+    trackingCampid: visit.trackingCampid || campaign.trackingId || '',
+    keepIfSent: !isTest,
+    forceFire: isTest && !held,
+    fireImmediate: !held,
+  });
+
+  if (held && queued?.id) {
     const repo = getRepository(ConversionPostback);
     const row = await repo.findOne({ where: { id: queued.id } });
     if (row && row.status !== ConversionPostbackStatus.SENT) {
       row.status = ConversionPostbackStatus.SKIPPED;
-      row.errorMessage = `Payout hold — vendor cut ${100 - decision.payoutPercent}% (seq ${decision.seq})`;
+      row.errorMessage = decision.held
+        ? `Payout hold — vendor cut ${100 - decision.payoutPercent}% (seq ${decision.seq})`
+        : 'Vendor conversion withheld — success was not shown for this MSISDN';
       await repo.save(row);
     }
     await apiCallLogService.record({
-      visitId: parsedVisitId,
+      visitId: visit.id,
       campaignId: campaign.id,
       msisdn,
       rcid: row?.rcid || visit?.rcid || null,
@@ -128,17 +192,21 @@ const queueOrangeBfPostback = async ({ campaign, visitId, vendorId, msisdn }) =>
       requestUrl: row?.postbackUrl || '',
       requestBody: JSON.stringify({
         skipped: true,
-        reason: 'payout_hold',
+        reason: decision.held ? 'payout_hold' : 'not_shown_to_vendor',
         payoutPercent: decision.payoutPercent,
         seq: decision.seq,
         postbackId: queued.id,
         vendorId: resolvedVendorId,
+        msisdn,
       }),
       success: false,
-      errorMessage: `payout hold (${decision.payoutPercent}%)`,
+      errorMessage: decision.held
+        ? `payout hold (${decision.payoutPercent}%)`
+        : 'success not shown to vendor',
       statusLabel: 'SKIPPED',
     });
     return {
+      id: queued.id,
       status: ConversionPostbackStatus.SKIPPED,
       held: true,
       payoutPercent: decision.payoutPercent,
@@ -147,6 +215,7 @@ const queueOrangeBfPostback = async ({ campaign, visitId, vendorId, msisdn }) =>
   }
 
   return {
+    id: queued?.id || null,
     status: queued?.status || (queued?.skipped ? 'skipped' : 'pending'),
     held: false,
     payoutPercent: decision.payoutPercent,
@@ -454,7 +523,14 @@ export const createOrangeBfService = () => {
       };
     },
 
-    verifyOtp: async ({ phone, otp, campaignId, visitId, vendorId }) => {
+    verifyOtp: async ({
+      phone,
+      otp,
+      campaignId,
+      visitId,
+      vendorId,
+      notifyVendor = true,
+    }) => {
       const msisdn = cleanPhone(phone);
       if (!msisdn || !otp) {
         return { success: false, error: 'Phone and OTP are required' };
@@ -625,41 +701,64 @@ export const createOrangeBfService = () => {
         }
       }
 
-      // Orange BF has no operator billing callback. Fire vendor CPA on OTP
-      // success, subject to the campaign-tracking payout % (same lattice as OTP expose).
+      // Orange BF has no operator billing callback. WAP fires vendor CPA on OTP
+      // success after payout %. API expose decides later, and only fires when
+      // that vendor was shown success for this same MSISDN.
       let postbackStatus = null;
       let payoutHeld = false;
       let payoutPercent = null;
       let queuedPostbackId = null;
       if (campaign) {
         try {
-          const queued = await queueOrangeBfPostback({
-            campaign,
-            visitId,
-            vendorId: resolvedVendorId,
-            msisdn,
-          });
-          postbackStatus = queued.status;
-          payoutHeld = Boolean(queued.held);
-          payoutPercent = queued.payoutPercent ?? null;
-          queuedPostbackId = queued.id || null;
+          if (notifyVendor) {
+            const queued = await queueOrangeBfPostback({
+              campaign,
+              visitId,
+              vendorId: resolvedVendorId,
+              msisdn,
+            });
+            postbackStatus = queued.status;
+            payoutHeld = Boolean(queued.held);
+            payoutPercent = queued.payoutPercent ?? null;
+            queuedPostbackId = queued.id || null;
+          } else {
+            const bound = await loadBoundVisit({
+              visitId,
+              campaignId: campaign.id,
+              vendorId: resolvedVendorId,
+              msisdn,
+            });
+            if (bound.visit) {
+              const decided = await decideOrangeBfPayout({
+                campaign,
+                visit: bound.visit,
+                vendorId: resolvedVendorId,
+              });
+              payoutHeld = Boolean(decided.decision.held);
+              payoutPercent = decided.decision.payoutPercent ?? null;
+            } else {
+              payoutHeld = true;
+            }
+          }
         } catch (e) {
           console.warn('[OrangeBf] Failed to queue postback:', e.message);
         }
       }
 
-      // Schedule 30-min delayed checksub — no operator billing callback in Orange BF,
-      // so we verify subscription status after the provisioning window.
-      try {
-        await scheduleDelayedChecksub({
-          postbackId: queuedPostbackId,
-          msisdn,
-          campaignId: campaign?.id || (campaignId ? parseInt(campaignId, 10) : null),
-          delayMinutes: 30,
-        });
-      } catch (schedErr) {
-        // Non-critical — log but do not fail the OTP verify response
-        console.warn('[OrangeBf] Failed to schedule delayed checksub:', schedErr.message);
+      if (notifyVendor) {
+        // Schedule 30-min delayed checksub — no operator billing callback in Orange BF,
+        // so we verify subscription status after the provisioning window.
+        try {
+          await scheduleDelayedChecksub({
+            postbackId: queuedPostbackId,
+            msisdn,
+            campaignId: campaign?.id || (campaignId ? parseInt(campaignId, 10) : null),
+            delayMinutes: 30,
+          });
+        } catch (schedErr) {
+          // Non-critical — log but do not fail the OTP verify response
+          console.warn('[OrangeBf] Failed to schedule delayed checksub:', schedErr.message);
+        }
       }
 
       if (visitId) {
@@ -745,6 +844,41 @@ export const createOrangeBfService = () => {
       });
 
       return checkResult;
+    },
+
+    settleVendorConversion: async ({
+      campaignId,
+      visitId,
+      vendorId,
+      phone,
+      shownToVendor = false,
+    }) => {
+      const campaign = await getCampaign(campaignId);
+      const msisdn = cleanPhone(phone);
+      if (!campaign || !msisdn) {
+        return skipPostback('CAMPAIGN_OR_MSISDN_REQUIRED');
+      }
+
+      const queued = await queueOrangeBfPostback({
+        campaign,
+        visitId,
+        vendorId,
+        msisdn,
+        fireImmediate: Boolean(shownToVendor),
+      });
+
+      try {
+        await scheduleDelayedChecksub({
+          postbackId: queued.id || null,
+          msisdn,
+          campaignId: campaign.id,
+          delayMinutes: 30,
+        });
+      } catch (schedErr) {
+        console.warn('[OrangeBf] Failed to schedule delayed checksub:', schedErr.message);
+      }
+
+      return queued;
     },
 
     unsubscribe: async ({ phone, campaignId, visitId, vendorId }) => {

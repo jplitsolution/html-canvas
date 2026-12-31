@@ -75,7 +75,8 @@ router.post(
   flowController.registerPostback,
 );
 
-// Orange Burkina Faso Vendor API Expose Endpoints
+// Legacy Orange BF vendor APIs (campid query/body) — registered first so
+// /orange-bf/otp/send is not captured by /orange-bf/:campaignId/:vendorId/...
 router.post('/orange-bf/check', publicRateLimit, flowController.orangeBfCheck);
 router.get('/orange-bf/check', publicRateLimit, flowController.orangeBfCheck);
 router.post('/orange-bf/otp/send', publicRateLimit, flowController.orangeBfSendOtp);
@@ -84,6 +85,48 @@ router.post('/orange-bf/otp/verify', publicRateLimit, flowController.orangeBfVer
 router.get('/orange-bf/otp/verify', publicRateLimit, flowController.orangeBfVerifyOtp);
 router.post('/orange-bf/unsub', publicRateLimit, flowController.orangeBfUnsub);
 router.get('/orange-bf/unsub', publicRateLimit, flowController.orangeBfUnsub);
+
+// Orange Burkina Faso vendor-scoped API expose (campaignId + vendorId in path)
+router.post(
+  '/orange-bf/:campaignId/:vendorId/check',
+  publicRateLimit,
+  flowController.orangeBfCheck,
+);
+router.get(
+  '/orange-bf/:campaignId/:vendorId/check',
+  publicRateLimit,
+  flowController.orangeBfCheck,
+);
+router.post(
+  '/orange-bf/:campaignId/:vendorId/otp/send',
+  publicRateLimit,
+  flowController.orangeBfSendOtp,
+);
+router.get(
+  '/orange-bf/:campaignId/:vendorId/otp/send',
+  publicRateLimit,
+  flowController.orangeBfSendOtp,
+);
+router.post(
+  '/orange-bf/:campaignId/:vendorId/otp/verify',
+  publicRateLimit,
+  flowController.orangeBfVerifyOtp,
+);
+router.get(
+  '/orange-bf/:campaignId/:vendorId/otp/verify',
+  publicRateLimit,
+  flowController.orangeBfVerifyOtp,
+);
+router.post(
+  '/orange-bf/:campaignId/:vendorId/unsub',
+  publicRateLimit,
+  flowController.orangeBfUnsub,
+);
+router.get(
+  '/orange-bf/:campaignId/:vendorId/unsub',
+  publicRateLimit,
+  flowController.orangeBfUnsub,
+);
 
 // Asiacell Iraq (Beecell) Endpoints
 router.get('/asiacell/js', publicRateLimit, flowController.asiacellGetJs);

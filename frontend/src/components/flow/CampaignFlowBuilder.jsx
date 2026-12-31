@@ -26,6 +26,7 @@ import {
   buildDefaultFlow,
   normalizeModeId,
   isApiExposeEntry,
+  modeAllowsApiExpose,
   isNullIdentityMode,
   resolveAfterIdentityTarget,
 } from './verificationModes'
@@ -190,12 +191,7 @@ function CampaignFlowBuilder({
   const applyFlowTemplate = useCallback(
     (nextMode, nextEntry, nextAfter) => {
       const def = buildDefaultFlow(nextMode, {
-        entryPage:
-          nextMode === 'OTP_ONLY' ||
-          nextMode === 'UNIVERSE_DCB' ||
-          nextMode === 'ASIACELL_BEECELL'
-            ? nextEntry
-            : 'HOME',
+        entryPage: modeAllowsApiExpose(nextMode) ? nextEntry : 'HOME',
         afterIdentity: isApiExposeEntry(nextEntry) ? 'HOME' : nextAfter,
       })
       const nextStart = defaultStartConfig(nextMode)
@@ -252,7 +248,7 @@ function CampaignFlowBuilder({
       if (isLocked) return
       const next = String(nextEntry || 'HOME').toUpperCase()
       setEntryPage(next)
-      if (mode === 'OTP_ONLY' || mode === 'UNIVERSE_DCB' || mode === 'ASIACELL_BEECELL') {
+      if (modeAllowsApiExpose(mode)) {
         applyFlowTemplate(mode, next, afterIdentity)
       }
     },
@@ -603,9 +599,7 @@ function CampaignFlowBuilder({
   const handleSave = useCallback(async () => {
     const clientErrors = []
     const pageTypes = new Set(pageNodes.map((n) => n.data.pageType))
-    const isApiExpose =
-      (mode === 'OTP_ONLY' || mode === 'UNIVERSE_DCB' || mode === 'ASIACELL_BEECELL') &&
-      entryPage === 'API_EXPOSE'
+    const isApiExpose = modeAllowsApiExpose(mode) && entryPage === 'API_EXPOSE'
 
     if (!isApiExpose) {
       if (!pageTypes.has(entryPage)) {
@@ -710,9 +704,7 @@ function CampaignFlowBuilder({
   }
 
   const canvasHeight = embeddedStudio ? '480px' : embedded ? '500px' : '520px'
-  const showApiExpose =
-    (mode === 'OTP_ONLY' || mode === 'UNIVERSE_DCB' || mode === 'ASIACELL_BEECELL') &&
-    isApiExposeEntry(entryPage)
+  const showApiExpose = modeAllowsApiExpose(mode) && isApiExposeEntry(entryPage)
 
   return (
     <div className="space-y-4">
@@ -897,7 +889,9 @@ function CampaignFlowBuilder({
             <div className="flex items-center justify-center h-full text-sm text-fg-muted px-6 text-center">
               {mode === 'UNIVERSE_DCB'
                 ? 'DCB API expose — no WAP page graph. Billing APIs are in the Vendors tab.'
-                : 'API expose — no WAP page graph. OTP APIs are in the Vendors tab.'}
+                : mode === 'ORANGE_BF'
+                  ? 'Orange BF API expose — no WAP page graph. Check / OTP APIs are in the Vendors tab.'
+                  : 'API expose — no WAP page graph. OTP APIs are in the Vendors tab.'}
             </div>
           ) : (
             <ReactFlow

@@ -35,8 +35,8 @@ export const VERIFICATION_MODES = [
   {
     id: 'ORANGE_BF',
     label: 'Orange Burkina Faso',
-    hint: 'Multi-step French VAS flow for Orange BF (+226) with CheckSub auto-forward, Auth OTP & async Unsub.',
-    pathHint: 'HOME (number) → CONFIRM (plan + send OTP) → OTP (verify) → THANKYOU',
+    hint: 'French VAS flow for Orange BF (+226), or API expose for vendor check / OTP send / verify / unsub (no pages).',
+    pathHint: 'HOME → CONFIRM → OTP → THANKYOU, or public Orange BF APIs',
     isLocked: true,
   },
   {
@@ -245,12 +245,19 @@ export function isApiExposeEntry(entryPage) {
   return String(entryPage || '').toUpperCase() === 'API_EXPOSE'
 }
 
+export function modeAllowsApiExpose(mode) {
+  const normalized = normalizeModeId(mode)
+  return (
+    normalized === 'OTP_ONLY' ||
+    normalized === 'UNIVERSE_DCB' ||
+    normalized === 'ASIACELL_BEECELL' ||
+    normalized === 'ORANGE_BF'
+  )
+}
+
 export function isApiExposeCampaign(campaign) {
   const mode = normalizeModeId(campaign?.verificationMode)
-  return (
-    (mode === 'OTP_ONLY' || mode === 'UNIVERSE_DCB' || mode === 'ASIACELL_BEECELL') &&
-    isApiExposeEntry(campaign?.flowConfig?.entryPage)
-  )
+  return modeAllowsApiExpose(mode) && isApiExposeEntry(campaign?.flowConfig?.entryPage)
 }
 
 export function isAsiacellApiExposeCampaign(campaign) {
@@ -270,6 +277,13 @@ export function isDcbApiExposeCampaign(campaign) {
 export function isOtpApiExposeCampaign(campaign) {
   return (
     normalizeModeId(campaign?.verificationMode) === 'OTP_ONLY' &&
+    isApiExposeEntry(campaign?.flowConfig?.entryPage)
+  )
+}
+
+export function isOrangeBfApiExposeCampaign(campaign) {
+  return (
+    normalizeModeId(campaign?.verificationMode) === 'ORANGE_BF' &&
     isApiExposeEntry(campaign?.flowConfig?.entryPage)
   )
 }
@@ -307,12 +321,7 @@ export function buildDefaultFlow(mode, { entryPage, afterIdentity, afterOtp } = 
     }
   }
 
-  if (
-    (normalized === 'OTP_ONLY' ||
-      normalized === 'UNIVERSE_DCB' ||
-      normalized === 'ASIACELL_BEECELL') &&
-    apiExpose
-  ) {
+  if (modeAllowsApiExpose(normalized) && apiExpose) {
     return {
       version: 1,
       entryPage: 'API_EXPOSE',
@@ -602,6 +611,23 @@ export function buildFlowPathSummary(verificationMode, flowConfig, { cgRedirectU
       ],
       edges: [],
       note: 'Asiacell Beecell API mediator only — no WAP pages. Vendors call js / send-pin / verify-pin / checksub. There is no subscribe API.',
+    }
+  }
+
+  if (mode === 'ORANGE_BF' && isApiExposeEntry(flowConfig?.entryPage)) {
+    return {
+      mode,
+      modeLabel: modeMeta.label,
+      modeHint: modeMeta.hint,
+      entryPage: 'API_EXPOSE',
+      steps: [
+        { id: 'orange_bf_check', label: 'CheckSub API' },
+        { id: 'orange_bf_send', label: 'Send OTP API' },
+        { id: 'orange_bf_verify', label: 'Verify OTP API' },
+        { id: 'orange_bf_unsub', label: 'Unsubscribe API' },
+      ],
+      edges: [],
+      note: 'Orange BF API mediator only — no WAP pages. Vendors call check / send OTP / verify OTP / unsub with campaign ID and vendor ID in the path. Conversion is OTP verify success after payout %.',
     }
   }
 

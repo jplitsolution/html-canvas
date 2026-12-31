@@ -39,8 +39,8 @@ import { buildTrackingUrl } from '../services/api/partners'
 import { buildOtpExposeApiGuide, buildOtpExposeMarkdownGuide, buildOtpExposeUrls, clampPayoutPercent } from '../services/api/otp'
 import { buildDcbExposeApiGuide, buildDcbExposeMarkdownGuide, buildDcbExposeUrls } from '../services/api/dcbExpose'
 import { buildAsiacellExposeMarkdownGuide, buildAsiacellExposeUrls } from '../services/api/asiacellExpose'
-import { buildOrangeBfExposeMarkdownGuide } from './campaignDetail/flows/OrangeBf'
-import { isApiExposeCampaign, isAsiacellApiExposeCampaign, isDcbApiExposeCampaign } from '../components/flow/verificationModes'
+import { buildOrangeBfExposeMarkdownGuide, buildOrangeBfExposeUrls } from '../services/api/orangeBfExpose'
+import { isApiExposeCampaign, isAsiacellApiExposeCampaign, isDcbApiExposeCampaign, isOrangeBfApiExposeCampaign } from '../components/flow/verificationModes'
 import { downloadTextFile } from '../utils/download'
 import CampaignApiConfigModal from '../components/dashboard/CampaignApiConfigModal'
 import CampaignCappingModal from '../components/dashboard/CampaignCappingModal'
@@ -370,9 +370,8 @@ function CampaignDetailPage() {
 
   const downloadVendorApiGuide = (t, vendor) => {
     const vendorId = vendor?.id || t.vendor?.id
-    const isOrange = String(campaign?.flowConfig?.flowType || campaign?.country?.code || '').toUpperCase() === 'ORANGE_BF' || String(campaign?.country?.code || '').toUpperCase() === 'BF'
-    let payload = ''
-    let prefix = 'api-guide'
+    let payload
+    let prefix
     if (dcbApiExpose) {
       prefix = 'dcb-api-guide'
       payload = buildDcbExposeMarkdownGuide({
@@ -389,7 +388,7 @@ function CampaignDetailPage() {
         vendor,
         vendorId,
       })
-    } else if (isOrange) {
+    } else if (orangeBfApiExpose) {
       prefix = 'orange-bf-api-guide'
       payload = buildOrangeBfExposeMarkdownGuide({
         origin: window.location.origin,
@@ -567,6 +566,7 @@ function CampaignDetailPage() {
   const apiExpose = isApiExposeCampaign(campaign)
   const dcbApiExpose = isDcbApiExposeCampaign(campaign)
   const asiacellApiExpose = isAsiacellApiExposeCampaign(campaign)
+  const orangeBfApiExpose = isOrangeBfApiExposeCampaign(campaign)
 
   const pageActions = (
     <div className="flex items-center gap-2">
@@ -1107,6 +1107,7 @@ function CampaignDetailPage() {
                   vendorId,
                 )
                 const asiacellUrls = buildAsiacellExposeUrls(window.location.origin, campaign.id, vendorId)
+                const orangeBfUrls = buildOrangeBfExposeUrls(window.location.origin, campaign.id, vendorId)
                 const copyKey = String(vendorId)
                 const payout = clampPayoutPercent(t.payoutPercent ?? 100)
                 const endpoints = dcbApiExpose
@@ -1124,6 +1125,13 @@ function CampaignDetailPage() {
                         { key: `${copyKey}-verify`, method: 'POST', label: 'Verify PIN', url: asiacellUrls.verifyPinUrl },
                         { key: `${copyKey}-info`, method: 'GET', label: 'Info', url: asiacellUrls.infoUrl },
                       ]
+                    : orangeBfApiExpose
+                      ? [
+                          { key: `${copyKey}-check`, method: 'POST', label: 'CheckSub', url: orangeBfUrls.checkUrl },
+                          { key: `${copyKey}-send`, method: 'POST', label: 'Send OTP', url: orangeBfUrls.sendUrl },
+                          { key: `${copyKey}-verify`, method: 'POST', label: 'Verify OTP', url: orangeBfUrls.verifyUrl },
+                          { key: `${copyKey}-unsub`, method: 'POST', label: 'Unsubscribe', url: orangeBfUrls.unsubUrl },
+                        ]
                     : apiExpose
                       ? [
                           { key: `${copyKey}-checksub`, method: 'GET', label: 'CheckSub', url: otpUrls.checksubUrl },

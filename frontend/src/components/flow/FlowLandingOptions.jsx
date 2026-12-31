@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import { isApiExposeEntry } from './verificationModes'
 
-const LANDING_PAGE_MODES = new Set(['OTP_ONLY', 'UNIVERSE_DCB', 'ASIACELL_BEECELL'])
+const LANDING_PAGE_MODES = new Set(['OTP_ONLY', 'UNIVERSE_DCB', 'ASIACELL_BEECELL', 'ORANGE_BF'])
 
 const LANDING_OPTIONS_BY_MODE = {
   OTP_ONLY: [
@@ -55,12 +55,25 @@ const LANDING_OPTIONS_BY_MODE = {
       hint: 'No pages — vendor calls js / send-pin / verify-pin / info APIs.',
     },
   ],
+  ORANGE_BF: [
+    {
+      id: 'HOME',
+      title: 'Show HOME first',
+      hint: 'WAP pages: number → plan → OTP → thank you.',
+    },
+    {
+      id: 'API_EXPOSE',
+      title: 'API expose',
+      hint: 'No pages — vendor calls check / send OTP / verify OTP / unsub APIs.',
+    },
+  ],
 }
 
 const API_EXPOSE_HINTS = {
   OTP_ONLY: 'Vendor send/verify APIs are in the Vendors tab. Configure Partner OTP in Campaign API.',
   UNIVERSE_DCB: 'Vendor billing PIN APIs are in the Vendors tab. Configure Universe DCB in Campaign API.',
   ASIACELL_BEECELL: 'Vendor Asiacell Beecell APIs are in the Vendors tab. Configure Beecell Gateway in Campaign API.',
+  ORANGE_BF: 'Vendor Orange BF APIs are in the Vendors tab. Configure Orange BF operator URLs in Campaign API.',
 }
 
 function optionCardClass(selected, disabled) {

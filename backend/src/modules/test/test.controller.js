@@ -4,12 +4,17 @@ import {
   createRedisBackedCache,
 } from './dummy-dcb.js';
 import { createDummyAsiacellHandlers } from './dummy-asiacell.js';
+import { createDummyOrangeBfHandlers } from './dummy-orange-bf.js';
 
 const dummyDcb = createDummyDcbHandlers({
   cache: createRedisBackedCache(redisService),
 });
 
 const dummyAsiacell = createDummyAsiacellHandlers({
+  cache: createRedisBackedCache(redisService),
+});
+
+const dummyOrangeBf = createDummyOrangeBfHandlers({
   cache: createRedisBackedCache(redisService),
 });
 
@@ -161,4 +166,10 @@ export const testController = {
   dummyAsiacellSendPin: dummyAsiacell.sendPin,
   dummyAsiacellVerifyPin: dummyAsiacell.verifyPin,
   dummyAsiacellInfo: dummyAsiacell.getSubscriberInfo,
+
+  dummyOrangeBfChecksub: dummyOrangeBf.checksub,
+  dummyOrangeBfGenerateOtp: dummyOrangeBf.generateOtp,
+  dummyOrangeBfValidateOtp: dummyOrangeBf.validateOtp,
+  dummyOrangeBfUnsub: dummyOrangeBf.unsub,
+  dummyOrangeBfSync: dummyOrangeBf.sync,
 };

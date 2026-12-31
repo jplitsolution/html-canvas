@@ -12,6 +12,7 @@ import {
   buildFlowPathSummary,
   resolveAfterIdentityTarget,
   isApiExposeEntry,
+  modeAllowsApiExpose,
   isNullIdentityMode,
 } from './verificationModes'
 import { campaignFlowPath, resolveMarketCodes } from '../../utils/routes'
@@ -54,12 +55,7 @@ function CampaignFlowSummary({ campaign, onSaveMode }) {
       return campaign?.flowConfig || null
     }
     return buildDefaultFlow(draftMode, {
-      entryPage:
-        draftMode === 'OTP_ONLY' ||
-        draftMode === 'UNIVERSE_DCB' ||
-        draftMode === 'ASIACELL_BEECELL'
-          ? draftEntry
-          : 'HOME',
+      entryPage: modeAllowsApiExpose(draftMode) ? draftEntry : 'HOME',
       afterIdentity: isApiExposeEntry(draftEntry) ? 'HOME' : draftAfterIdentity,
     })
   }, [
@@ -82,10 +78,7 @@ function CampaignFlowSummary({ campaign, onSaveMode }) {
 
   const dirty =
     draftMode !== currentMode ||
-    ((draftMode === 'OTP_ONLY' ||
-      draftMode === 'UNIVERSE_DCB' ||
-      draftMode === 'ASIACELL_BEECELL') &&
-      draftEntry !== savedEntry) ||
+    (modeAllowsApiExpose(draftMode) && draftEntry !== savedEntry) ||
     (!isApiExposeEntry(draftEntry) &&
       draftMode !== 'NONE' &&
       draftMode !== 'CG_HOME' &&
@@ -124,12 +117,7 @@ function CampaignFlowSummary({ campaign, onSaveMode }) {
     try {
       const flowConfig = {
         ...buildDefaultFlow(draftMode, {
-          entryPage:
-            draftMode === 'OTP_ONLY' ||
-            draftMode === 'UNIVERSE_DCB' ||
-            draftMode === 'ASIACELL_BEECELL'
-              ? draftEntry
-              : 'HOME',
+          entryPage: modeAllowsApiExpose(draftMode) ? draftEntry : 'HOME',
           afterIdentity: isApiExposeEntry(draftEntry) ? 'HOME' : draftAfterIdentity,
         }),
         isLocked,
@@ -153,8 +141,13 @@ function CampaignFlowSummary({ campaign, onSaveMode }) {
     draftMode === 'UNIVERSE_DCB' && isApiExposeEntry(draftEntry)
   const showAsiacellApiExposeDocs =
     draftMode === 'ASIACELL_BEECELL' && isApiExposeEntry(draftEntry)
+  const showOrangeBfApiExposeDocs =
+    draftMode === 'ORANGE_BF' && isApiExposeEntry(draftEntry)
   const showApiExposeDocs =
-    showOtpApiExposeDocs || showDcbApiExposeDocs || showAsiacellApiExposeDocs
+    showOtpApiExposeDocs ||
+    showDcbApiExposeDocs ||
+    showAsiacellApiExposeDocs ||
+    showOrangeBfApiExposeDocs
 
   return (
     <div className="surface-card overflow-hidden">
@@ -293,6 +286,10 @@ function CampaignFlowSummary({ campaign, onSaveMode }) {
                   ? isApiExposeEntry(draftEntry)
                     ? ' (DCB API expose — billing PIN APIs only)'
                     : ' (WAP funnel)'
+                  : draftMode === 'ORANGE_BF'
+                    ? isApiExposeEntry(draftEntry)
+                      ? ' (Orange BF API expose — check / OTP APIs only)'
+                      : ' (WAP funnel)'
                   : isNullIdentityMode(draftMode)
                     ? ''
                     : ` (${draftAfterIdentity === 'THANKYOU' ? 'skip HOME' : 'HOME packs'})`}

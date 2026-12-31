@@ -295,7 +295,7 @@ export const createFlowEngineService = () => {
         return {
           ok: false,
           errors: [
-            'API expose entry requires verification mode OTP_ONLY or UNIVERSE_DCB.',
+            'API expose entry requires verification mode OTP_ONLY, UNIVERSE_DCB, ASIACELL_BEECELL, or ORANGE_BF.',
           ],
         };
       }

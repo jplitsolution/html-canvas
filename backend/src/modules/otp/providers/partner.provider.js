@@ -11,10 +11,14 @@ const parseHeaders = (headersJson) => {
   }
 };
 
-const resolveTemplate = (templateStr, variables) => {
+export const resolveTemplate = (templateStr, variables, { encodeValues = false } = {}) => {
   let result = String(templateStr || '');
+  const encode = (raw) => {
+    const value = raw != null ? String(raw) : '';
+    return encodeValues ? encodeURIComponent(value) : value;
+  };
   for (const [key, val] of Object.entries(variables)) {
-    const value = val != null ? String(val) : '';
+    const value = encode(val);
     result = result.split(`{{${key}}}`).join(value);
     result = result.split(`{{$${key}}}`).join(value);
     result = result.split(`{${key}}`).join(value);
@@ -24,13 +28,17 @@ const resolveTemplate = (templateStr, variables) => {
   const androidId =
     variables.txid || variables.clickId || variables.visitId || '';
   if (androidId) {
-    result = result.split('#ANDROIDID#').join(androidId);
-    result = result.split('#androidid#').join(androidId);
-    result = result.split('{{androidId}}').join(androidId);
-    result = result.split('{{ANDROIDID}}').join(androidId);
+    const encodedAndroidId = encode(androidId);
+    result = result.split('#ANDROIDID#').join(encodedAndroidId);
+    result = result.split('#androidid#').join(encodedAndroidId);
+    result = result.split('{{androidId}}').join(encodedAndroidId);
+    result = result.split('{{ANDROIDID}}').join(encodedAndroidId);
   }
   return result;
 };
+
+const vendorClickId = (context = {}) =>
+  String(context.rcid || context.click_id || context.clickId || '').trim();
 
 const mapSubServiceId = (pack) => {
   const p = (pack || 'daily').toLowerCase();
@@ -135,6 +143,7 @@ export const partnerProvider = {
     }
 
     const pack = (context?.pack || 'daily').toLowerCase();
+    const vendorClick = vendorClickId(context);
     const templateVariables = {
       phone,
       msisdn: phone,
@@ -145,18 +154,25 @@ export const partnerProvider = {
       campaign: context?.campaignName || '',
       campaignId: context?.campaignId != null ? String(context.campaignId) : '',
       visitId: context?.visitId ? String(context.visitId) : '',
-      clickId: context?.clickId || '',
-      click_id: context?.clickId || '',
+      clickId: context?.clickId || vendorClick,
+      click_id: vendorClick,
+      campid: context?.campid || '',
+      rcid: context?.rcid || vendorClick,
+      tracking_campid: context?.trackingCampid || context?.tracking_campid || '',
+      trackingCampid: context?.trackingCampid || context?.tracking_campid || '',
       ip: context?.ip || '',
       ua: context?.ua || '',
       txid:
         context?.txid ||
+        vendorClick ||
         context?.clickId ||
         (context?.visitId ? String(context.visitId) : ''),
       ...(context?.extraVariables || {}),
     };
 
-    const resolvedUrl = resolveTemplate(sendUrl, templateVariables);
+    const resolvedUrl = resolveTemplate(sendUrl, templateVariables, {
+      encodeValues: true,
+    });
     const rawBodyStr =
       typeof bodyTemplate === 'object' && bodyTemplate !== null
         ? JSON.stringify(bodyTemplate)
@@ -294,6 +310,7 @@ export const partnerProvider = {
       );
     }
 
+    const vendorClick = vendorClickId(context);
     const templateVariables = {
       phone,
       msisdn: phone,
@@ -307,17 +324,24 @@ export const partnerProvider = {
       ua: context?.ua || '',
       txid:
         context?.txid ||
+        vendorClick ||
         context?.clickId ||
         providerRequestId ||
         (context?.visitId ? String(context.visitId) : ''),
-      clickId: context?.clickId || '',
-      click_id: context?.clickId || '',
+      clickId: context?.clickId || vendorClick,
+      click_id: vendorClick,
+      campid: context?.campid || '',
+      rcid: context?.rcid || vendorClick,
+      tracking_campid: context?.trackingCampid || context?.tracking_campid || '',
+      trackingCampid: context?.trackingCampid || context?.tracking_campid || '',
       visitId: context?.visitId ? String(context.visitId) : '',
       campaignId: context?.campaignId != null ? String(context.campaignId) : '',
       ...(context?.extraVariables || {}),
     };
 
-    const resolvedUrl = resolveTemplate(verifyUrl, templateVariables);
+    const resolvedUrl = resolveTemplate(verifyUrl, templateVariables, {
+      encodeValues: true,
+    });
     const rawBodyStr =
       typeof bodyTemplate === 'object' && bodyTemplate !== null
         ? JSON.stringify(bodyTemplate)

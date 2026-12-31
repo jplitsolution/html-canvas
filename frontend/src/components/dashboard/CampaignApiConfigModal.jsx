@@ -963,11 +963,14 @@ function CampaignApiConfigModal({ isOpen, onClose, campaignId, campaign }) {
               </div>
 
               <div className="space-y-3 rounded-xl border border-border bg-bg-elevated p-4">
-                <Field label="Send URL">
+                <Field
+                  label="Send URL"
+                  hint="Vendor values: {{campid}}, {{rcid}}, {{click_id}}"
+                >
                   <Input
                     value={partnerConfig.sendUrl}
                     onChange={(e) => setPartnerConfig({ ...partnerConfig, sendUrl: e.target.value })}
-                    placeholder="https://…/otp/subscribe?msisdn={{msisdn}}"
+                    placeholder="https://…/otp/subscribe?msisdn={{msisdn}}&campid={{campid}}&rcid={{rcid}}"
                   />
                 </Field>
                 <Field label="Verify URL">
